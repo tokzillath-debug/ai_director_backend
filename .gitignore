@@ -1,0 +1,8 @@
+api_key.txt
+api_key_state.json
+gemini_keys.json
+uploads/*
+gemini_keys.json_bak.json
+*keys*.json
+.env
+__pycache__/
