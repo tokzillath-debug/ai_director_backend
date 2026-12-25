@@ -4487,6 +4487,287 @@ async def api_import_gemini_bundle(request):
         import traceback
         traceback.print_exc()
         return web.json_response({"error": str(e)}, status=500)
+    
+# =========================================================================
+# 17.5 API เจนวิดีโอผ่าน Tela CLI (อิงต้นแบบ cli_template.txt)
+# =========================================================================
+TELA_MODEL_CONFIG = {
+    "checkpoint": r"C:\ComfyUI_Models\diffusion_models\Sulphur3_10ErosMax_SingularityV2_TriPRISM_TurboFusion_realism_int8_convrot.safetensors",
+    "text_encoder": r"C:\ComfyUI_Models\text_encoders\qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+    "lora_seedance": r"H:\ComfyUI_windows_portable_nvidia\ComfyUI_windows_portable\ComfyUI\models\loras\seedance_v1.safetensors",
+    "dwd_adapter_2step": r"H:\ComfyUI_windows_portable_nvidia\ComfyUI_windows_portable\ComfyUI\models\loras\pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors",
+    "dwd_adapter_4step": r"H:\ComfyUI_windows_portable_nvidia\ComfyUI_windows_portable\ComfyUI\models\loras\pi_h3_1_5_4step_dwd_adapter_int8_convrot.safetensors",
+    "video_vae": r"H:\ComfyUI_windows_portable_nvidia\ComfyUI_windows_portable\ComfyUI\models\vae\minimax_h3_video_vae_int8_convrot.safetensors",
+    "audio_vae": r"H:\ComfyUI_windows_portable_nvidia\ComfyUI_windows_portable\ComfyUI\models\vae\minimax_h3_audio_vae_fp32.safetensors",
+}
+
+def _resolve_local_media_path(filename: str, subdirs: list[str]) -> str:
+    clean_name = os.path.basename((filename or "").strip())
+    if not clean_name:
+        return ""
+    candidates = [os.path.join(UPLOADS_DIR, sd, clean_name) for sd in subdirs]
+    candidates.extend([
+        os.path.join(folder_paths.get_input_directory(), clean_name),
+        os.path.join(folder_paths.get_output_directory(), clean_name),
+    ])
+    for path in candidates:
+        if path and os.path.exists(path):
+            return os.path.abspath(path)
+    return ""
+
+def build_tela_render_command(
+    start_img_path: str,
+    output_mp4_path: str,
+    prompt_text: str,
+    neg_prompt_text: str = "",
+    ref_paths: list[str] | None = None,
+    audio_path: str = "",
+    width: int = 480,
+    height: int = 848,
+    duration_sec: float = 3.0,
+    steps: int = 4,
+    seedance_cfg: float = 0.7,
+    seed: int | None = None,
+    use_upscaler: bool = True,
+) -> list[str]:
+    safe_steps = 2 if int(steps) <= 2 else 4
+    dwd_adapter_path = (
+        TELA_MODEL_CONFIG["dwd_adapter_2step"]
+        if safe_steps == 2
+        else TELA_MODEL_CONFIG["dwd_adapter_4step"]
+    )
+    num_frames = max(17, int(round(float(duration_sec) * 24.0))) + 1
+    seed_val = int(seed) if seed is not None else random.randint(1, 999999999999999)
+
+    cmd = [
+        "tela", "render",
+        "--checkpoint", TELA_MODEL_CONFIG["checkpoint"],
+        "--text-encoder", TELA_MODEL_CONFIG["text_encoder"],
+        "--lora", f"{TELA_MODEL_CONFIG['lora_seedance']}:{seedance_cfg}:branch",
+        "--dwd-adapter", dwd_adapter_path,
+        "--video-vae", TELA_MODEL_CONFIG["video_vae"],
+        "--audio-vae", TELA_MODEL_CONFIG["audio_vae"],
+        "--quant", "dit=int8",
+        "--quant", "text=int8",
+        "--sampler", "euler",
+        "--steps", str(safe_steps),
+        "--cfg", "1.0",
+        "--spark", "on",
+        "--spectral", "speed",
+        "--step-cache", "liteca",
+        "--cuda-graph", "on",
+        "--size", f"{int(width)}x{int(height)}",
+        "--frames", str(num_frames),
+        "--seed", str(seed_val),
+        "--ref", start_img_path,
+    ]
+
+    for r_path in (ref_paths or []):
+        if r_path and os.path.exists(r_path):
+            cmd.extend(["--ref", r_path])
+
+    if audio_path and os.path.exists(audio_path):
+        cmd.extend(["--audio", audio_path])
+
+    cmd.extend(["--prompt", prompt_text])
+    if neg_prompt_text.strip():
+        cmd.extend(["--prompt-neg", neg_prompt_text.strip()])
+
+    if use_upscaler:
+        cmd.extend(["--upscaler", "relayvsr"])
+
+    cmd.extend(["-o", output_mp4_path])
+    return cmd
+
+@PromptServer.instance.routes.post("/director_api/generate_scene_video_tela")
+async def api_generate_scene_video_tela(request):
+    print("Generating video")
+    try:
+        data: dict = {}
+        uploaded_files: dict[str, tuple[str, bytes]] = {}
+
+        if request.content_type.startswith("multipart/"):
+            reader = await request.multipart()
+            while True:
+                part = await reader.next()
+                if part is None:
+                    break
+                if part.filename:
+                    uploaded_files[part.name] = (part.filename, await part.read())
+                else:
+                    data[part.name] = (await part.text()).strip()
+        else:
+            data = await request.json()
+
+        image_filename = (data.get("image_filename") or data.get("start_image_filename") or "").strip()
+        subject_prompt = (data.get("subject_prompt") or data.get("video_prompt") or "").strip()
+        neg_prompt = (data.get("negative_prompt") or data.get("prompt_neg") or "").strip()
+        voice_mode = (data.get("voice_mode") or "none").strip()
+        speech_text = (data.get("voiceover_th") or data.get("narration_text") or "").strip()
+        audio_filename = (data.get("lipsync_audio_filename") or data.get("voice_filename") or "").strip()
+
+        char_lock_filename = (data.get("char_lock_filename") or "").strip()
+        product_lock_filename = (data.get("product_lock_filename") or "").strip()
+        motion_video_filename = (data.get("motion_video_filename") or "").strip()
+
+        duration_sec = float(data.get("duration") or 3.0)
+        scene_index = int(data.get("scene_index") or 0)
+        steps = int(data.get("steps") or 4)
+        seedance_cfg = float(data.get("seedance_cfg") or 0.7)
+        use_upscaler = str(data.get("use_upscaler", "true")).lower() not in ("false", "0", "off", "no")
+
+        if not image_filename:
+            return web.json_response({"error": "ไม่พบภาพนิ่งตั้งต้น กรุณากด 1. เจนภาพนิ่ง หรือดึงเฟรมสุดท้ายก่อนครับ"}, status=400)
+
+        start_img_path = _resolve_local_media_path(image_filename, ["scenes", "characters", "products"])
+        if not start_img_path:
+            return web.json_response({"error": f"ไม่พบไฟล์ภาพตั้งต้น: {image_filename}"}, status=404)
+
+        if "char_lock_file" in uploaded_files:
+            orig_fn, f_bytes = uploaded_files["char_lock_file"]
+            ext = os.path.splitext(orig_fn)[1].lower() or ".png"
+            char_lock_filename = f"char_lock_{uuid.uuid4().hex[:8]}{ext}"
+            os.makedirs(os.path.join(UPLOADS_DIR, "characters"), exist_ok=True)
+            with open(os.path.join(UPLOADS_DIR, "characters", char_lock_filename), "wb") as f:
+                f.write(f_bytes)
+
+        if "product_lock_file" in uploaded_files:
+            orig_fn, f_bytes = uploaded_files["product_lock_file"]
+            ext = os.path.splitext(orig_fn)[1].lower() or ".png"
+            product_lock_filename = f"prod_lock_{uuid.uuid4().hex[:8]}{ext}"
+            os.makedirs(os.path.join(UPLOADS_DIR, "products"), exist_ok=True)
+            with open(os.path.join(UPLOADS_DIR, "products", product_lock_filename), "wb") as f:
+                f.write(f_bytes)
+
+        if "motion_video_file" in uploaded_files:
+            orig_fn, f_bytes = uploaded_files["motion_video_file"]
+            ext = os.path.splitext(orig_fn)[1].lower() or ".mp4"
+            motion_video_filename = f"motion_ref_{uuid.uuid4().hex[:8]}{ext}"
+            os.makedirs(os.path.join(UPLOADS_DIR, "videos"), exist_ok=True)
+            with open(os.path.join(UPLOADS_DIR, "videos", motion_video_filename), "wb") as f:
+                f.write(f_bytes)
+
+        char_img_path = _resolve_local_media_path(char_lock_filename, ["characters", "scenes"]) if char_lock_filename else ""
+        prod_img_path = _resolve_local_media_path(product_lock_filename, ["products", "props", "scenes"]) if product_lock_filename else ""
+        motion_vid_path = _resolve_local_media_path(motion_video_filename, ["videos"]) if motion_video_filename else ""
+        audio_path = _resolve_local_media_path(audio_filename, ["scene_voices", "voice_refs", "audio", "music"]) if audio_filename else ""
+
+        use_audio_ref = bool(voice_mode == "character" and audio_path and speech_text)
+
+        ref_paths = []
+        if prod_img_path:
+            ref_paths.append(prod_img_path)
+        if char_img_path:
+            ref_paths.append(char_img_path)
+        if motion_vid_path:
+            ref_paths.append(motion_vid_path)
+
+        final_vid_prompt = build_scene_video_prompt_with_conditions(
+            subject_prompt=subject_prompt,
+            voice_mode=voice_mode,
+            has_audio_and_speech=use_audio_ref,
+            speech_text=speech_text,
+            has_motion_video=bool(motion_vid_path),
+            has_product_pic=bool(prod_img_path),
+            has_char_ref_pic=bool(char_img_path),
+            char_tag="<Picture 3>" if prod_img_path else "<Picture 2>",
+        )
+
+        megapixels = float(data.get("megapixels") or 0.0)
+        if data.get("width") and data.get("height"):
+            target_w = int(data["width"])
+            target_h = int(data["height"])
+        elif megapixels > 0:
+            ratio = 9.0 / 16.0
+            total_px = megapixels * 1_000_000.0
+            target_h = max(128, int(round(math.sqrt(total_px / ratio) / 32.0) * 32))
+            target_w = max(128, int(round((target_h * ratio) / 32.0) * 32))
+        else:
+            target_w, target_h = 480, 848
+
+        raw_seed = data.get("seed")
+        seed_val = int(raw_seed) if (raw_seed is not None and str(raw_seed).strip() != "") else random.randint(1, 999999999999999)
+
+        save_dir = os.path.join(UPLOADS_DIR, "videos")
+        os.makedirs(save_dir, exist_ok=True)
+        out_vid_name = f"vid_tela_{uuid.uuid4().hex[:8]}.mp4"
+        dst_vid_path = os.path.abspath(os.path.join(save_dir, out_vid_name))
+
+        cmd = build_tela_render_command(
+            start_img_path=start_img_path,
+            output_mp4_path=dst_vid_path,
+            prompt_text=final_vid_prompt,
+            neg_prompt_text=neg_prompt,
+            ref_paths=ref_paths,
+            audio_path=audio_path if use_audio_ref else "",
+            width=target_w,
+            height=target_h,
+            duration_sec=duration_sec,
+            steps=steps,
+            seedance_cfg=seedance_cfg,
+            seed=seed_val,
+            use_upscaler=use_upscaler,
+        )
+
+        with open(os.path.join(save_dir, "last_tela_cmd.txt"), "w", encoding="utf-8") as cf:
+            cf.write(subprocess.list2cmdline(cmd))
+        with open(os.path.join(save_dir, "last_prompt.txt"), "w", encoding="utf-8") as pf:
+            pf.write(final_vid_prompt)
+
+        print("[Tela CLI Running]:", subprocess.list2cmdline(cmd))
+
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout_bytes, stderr_bytes = await proc.communicate()
+
+        if proc.returncode != 0 or not os.path.exists(dst_vid_path):
+            err_log = (stderr_bytes or stdout_bytes or b"").decode("utf-8", errors="replace")[-1500:]
+            print("[Tela CLI Error]:", err_log)
+            return web.json_response({"error": f"Tela CLI ล้มเหลว (code {proc.returncode}): {err_log}"}, status=500)
+
+        if use_audio_ref and audio_path and os.path.exists(audio_path):
+            ffmpeg_exe = shutil.which("ffmpeg")
+            if not ffmpeg_exe:
+                try:
+                    import imageio_ffmpeg
+                    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+                except Exception:
+                    ffmpeg_exe = None
+
+            if ffmpeg_exe:
+                muxed_vid_path = dst_vid_path + ".muxed.mp4"
+                mux_cmd = [
+                    ffmpeg_exe, "-y",
+                    "-i", dst_vid_path,
+                    "-i", audio_path,
+                    "-filter_complex", "[0:a]volume=0.35[sfx];[1:a]volume=1.0[vo];[sfx][vo]amix=inputs=2:duration=longest:dropout_transition=2[aout]",
+                    "-map", "0:v:0",
+                    "-map", "[aout]",
+                    "-c:v", "copy",
+                    "-c:a", "aac", "-b:a", "192k",
+                    "-shortest",
+                    muxed_vid_path,
+                ]
+                subprocess.run(mux_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if os.path.exists(muxed_vid_path):
+                    os.replace(muxed_vid_path, dst_vid_path)
+
+        return web.json_response({
+            "status": "success",
+            "filename": out_vid_name,
+            "video_url": f"/studio/uploads/videos/{out_vid_name}",
+            "built_prompt": final_vid_prompt,
+            "seed": seed_val,
+            "scene_index": scene_index,
+        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return web.json_response({"error": str(e)}, status=500)
+
 
 
 if os.path.exists(WEB_UI_DIR):
