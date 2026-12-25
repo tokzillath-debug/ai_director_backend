@@ -4650,6 +4650,11 @@ async def api_generate_scene_video_tela(request):
         char_img_path = _resolve_local_media_path(char_lock_filename, ["characters", "scenes"]) if char_lock_filename else ""
         prod_img_path = _resolve_local_media_path(product_lock_filename, ["products", "props", "scenes"]) if product_lock_filename else ""
         motion_vid_path = _resolve_local_media_path(motion_video_filename, ["videos"]) if motion_video_filename else ""
+        last_image_filename = (data.get("last_image_filename") or "").strip()
+        last_img_path = _resolve_local_media_path(last_image_filename, ["scenes", "characters", "products"]) if last_image_filename else ""
+        if last_img_path:
+            ref_paths.append(f"{last_img_path}:w-1")
+        
         audio_path = _resolve_local_media_path(audio_filename, ["scene_voices", "voice_refs", "audio", "music"]) if audio_filename else ""
 
         use_audio_ref = bool(voice_mode == "character" and audio_path and speech_text)
@@ -4768,6 +4773,53 @@ async def api_generate_scene_video_tela(request):
         traceback.print_exc()
         return web.json_response({"error": str(e)}, status=500)
 
+@PromptServer.instance.routes.post("/director_api/upload_scene_dropped_media")
+async def api_upload_scene_dropped_media(request):
+    try:
+        reader = await request.multipart()
+        file_bytes = None
+        orig_filename = "upload.png"
+        media_type = "image"
+
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.filename:
+                orig_filename = part.filename
+                file_bytes = await part.read()
+            else:
+                val = (await part.text()).strip()
+                if part.name == "media_type":
+                    media_type = val
+
+        if not file_bytes:
+            return web.json_response({"error": "ไม่พบข้อมูลไฟล์ที่อัปโหลด"}, status=400)
+
+        ext = os.path.splitext(orig_filename)[1].lower()
+        if media_type == "audio":
+            if not ext:
+                ext = ".wav"
+            subdir = "scene_voices"
+            new_name = f"imported_vo_{uuid.uuid4().hex[:8]}{ext}"
+        else:
+            if not ext:
+                ext = ".png"
+            subdir = "scenes"
+            new_name = f"dropped_img_{uuid.uuid4().hex[:8]}{ext}"
+
+        save_folder = os.path.join(UPLOADS_DIR, subdir)
+        os.makedirs(save_folder, exist_ok=True)
+        with open(os.path.join(save_folder, new_name), "wb") as f:
+            f.write(file_bytes)
+
+        return web.json_response({
+            "status": "success",
+            "filename": new_name,
+            "url": f"/studio/uploads/{subdir}/{new_name}"
+        })
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
 
 
 if os.path.exists(WEB_UI_DIR):
