@@ -1553,7 +1553,8 @@ async def api_edit_asset_variation(request):
             "character": "characters",
             "product": "products",
             "prop": "props",
-            "location": "locations"
+            "location": "locations",
+            "scene": "scenes"
         }
         sub_folder = folder_map.get(category, "characters")
         src_base = os.path.join(UPLOADS_DIR, sub_folder, base_file)
@@ -1626,9 +1627,28 @@ async def api_edit_asset_variation(request):
             if category == "location":
                 workflow["505"]["inputs"]["width"] = 720
                 workflow["505"]["inputs"]["height"] = 1280
+            elif category == "scene":
+                target_w, target_h = 720, 1280
+                try:
+                    from PIL import Image
+                    for p in [
+                        os.path.join(UPLOADS_DIR, "scenes", base_file),
+                        os.path.join(comfy_input_dir, base_file),
+                    ]:
+                        if p and os.path.exists(p):
+                            with Image.open(p) as im:
+                                orig_w, orig_h = im.size
+                                target_w = max(256, int(round(orig_w / 16.0) * 16))
+                                target_h = max(256, int(round(orig_h / 16.0) * 16))
+                            break
+                except Exception as e:
+                    print("[edit_asset_variation] Read scene size fallback:", e)
+                workflow["505"]["inputs"]["width"] = target_w
+                workflow["505"]["inputs"]["height"] = target_h
             else:
                 workflow["505"]["inputs"]["width"] = 768
                 workflow["505"]["inputs"]["height"] = 1024
+
 
         comfy_base = "http://localhost:8188"
         async with aiohttp.ClientSession() as session:
@@ -4520,6 +4540,7 @@ def build_tela_render_command(
     output_mp4_path: str,
     prompt_text: str,
     neg_prompt_text: str = "",
+    last_img_path: str = "",
     ref_paths: list[str] | None = None,
     audio_path: str = "",
     width: int = 480,
@@ -4529,15 +4550,19 @@ def build_tela_render_command(
     seedance_cfg: float = 0.7,
     seed: int | None = None,
     use_upscaler: bool = True,
+    extra_loras: list[dict] | None = None, 
 ) -> list[str]:
-    safe_steps = 2 if int(steps) <= 2 else 4
+    actual_steps = max(1, int(steps))
     dwd_adapter_path = (
         TELA_MODEL_CONFIG["dwd_adapter_2step"]
-        if safe_steps == 2
+        if actual_steps <= 2
         else TELA_MODEL_CONFIG["dwd_adapter_4step"]
     )
     num_frames = max(17, int(round(float(duration_sec) * 24.0))) + 1
     seed_val = int(seed) if seed is not None else random.randint(1, 999999999999999)
+
+    # ตรวจสอบว่าเข้าข่าย Windowed Mode หรือไม่ (คลิปยาว > 5 วิ หรือความละเอียดสูง > 0.6 MP)
+    is_windowed_candidate = (float(duration_sec) > 5.0) or (int(width) * int(height) > 600000) or (num_frames > 125)
 
     cmd = [
         "tela", "render",
@@ -4550,18 +4575,35 @@ def build_tela_render_command(
         "--quant", "dit=int8",
         "--quant", "text=int8",
         "--sampler", "euler",
-        "--steps", str(safe_steps),
+        "--steps", str(actual_steps),
         "--cfg", "1.0",
         "--spark", "on",
         "--spectral", "speed",
         "--step-cache", "liteca",
         "--cuda-graph", "on",
+        "--window-frames", "0",
+        "--ram-budget", "29gb",
         "--size", f"{int(width)}x{int(height)}",
         "--frames", str(num_frames),
         "--seed", str(seed_val),
-        "--ref", start_img_path,
     ]
 
+
+    for item in (extra_loras or []):
+        if not item.get("enabled", True):
+            continue
+        l_path = str(item.get("path") or "").strip()
+        l_str = float(item.get("strength") or 0.8)
+        if l_path and os.path.exists(l_path):
+            cmd.extend(["--lora", f"{l_path}:{l_str}"])
+
+    # เลือกใช้ --first-frame / --last-frame เมื่อเปิดโหมด First+Last หรือใช้ --ref ตามปกติ
+    if last_img_path and os.path.exists(last_img_path):
+        cmd.extend(["--first-frame", start_img_path, "--last-frame", last_img_path])
+    else:
+        cmd.extend(["--ref", start_img_path])
+
+    # ภาพ/วิดีโออ้างอิงเสริม (ตัวละคร / สินค้า / ท่าทาง)
     for r_path in (ref_paths or []):
         if r_path and os.path.exists(r_path):
             cmd.extend(["--ref", r_path])
@@ -4579,9 +4621,40 @@ def build_tela_render_command(
     cmd.extend(["-o", output_mp4_path])
     return cmd
 
+ACTIVE_TELA_PROCS = {}  # เก็บโปรเซส tela แยกตาม scene_index
+
+@PromptServer.instance.routes.post("/director_api/cancel_scene_video_tela")
+async def api_cancel_scene_video_tela(request):
+    try:
+        data = await request.json()
+        scene_index = int(data.get("scene_index", -1))
+        killed = False
+
+        proc = ACTIVE_TELA_PROCS.pop(scene_index, None)
+        if proc and proc.returncode is None:
+            try:
+                if os.name == "nt":
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+                else:
+                    proc.terminate()
+                killed = True
+                print(f"[Tela Cancelled]: สั่งหยุดโปรเซส Tela ซีนที่ {scene_index + 1} (PID: {proc.pid}) เรียบร้อยแล้ว")
+            except Exception as ex:
+                print("[Tela Cancel Error]:", ex)
+
+        # หากไม่พบ PID เฉพาะซีน ให้สั่งหยุด tela.exe ที่กำลังทำงานอยู่ทั้งหมด
+        if not killed and os.name == "nt":
+            res = subprocess.run(["taskkill", "/F", "/IM", "tela.exe"], capture_output=True, text=True)
+            if res.returncode == 0:
+                killed = True
+                print("[Tela Cancelled]: สั่งหยุดโปรเซส tela.exe ทั้งหมดเรียบร้อยแล้ว")
+
+        return web.json_response({"status": "success", "killed": killed})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
 @PromptServer.instance.routes.post("/director_api/generate_scene_video_tela")
 async def api_generate_scene_video_tela(request):
-    print("Generating video")
     try:
         data: dict = {}
         uploaded_files: dict[str, tuple[str, bytes]] = {}
@@ -4598,7 +4671,8 @@ async def api_generate_scene_video_tela(request):
                     data[part.name] = (await part.text()).strip()
         else:
             data = await request.json()
-
+        last_image_filename = (data.get("last_image_filename") or "").strip()
+        last_img_path = _resolve_local_media_path(last_image_filename, ["scenes", "characters", "products"]) if last_image_filename else ""
         image_filename = (data.get("image_filename") or data.get("start_image_filename") or "").strip()
         subject_prompt = (data.get("subject_prompt") or data.get("video_prompt") or "").strip()
         neg_prompt = (data.get("negative_prompt") or data.get("prompt_neg") or "").strip()
@@ -4650,12 +4724,10 @@ async def api_generate_scene_video_tela(request):
         char_img_path = _resolve_local_media_path(char_lock_filename, ["characters", "scenes"]) if char_lock_filename else ""
         prod_img_path = _resolve_local_media_path(product_lock_filename, ["products", "props", "scenes"]) if product_lock_filename else ""
         motion_vid_path = _resolve_local_media_path(motion_video_filename, ["videos"]) if motion_video_filename else ""
+        audio_path = _resolve_local_media_path(audio_filename, ["scene_voices", "voice_refs", "audio", "music"]) if audio_filename else ""
+
         last_image_filename = (data.get("last_image_filename") or "").strip()
         last_img_path = _resolve_local_media_path(last_image_filename, ["scenes", "characters", "products"]) if last_image_filename else ""
-        if last_img_path:
-            ref_paths.append(f"{last_img_path}:w-1")
-        
-        audio_path = _resolve_local_media_path(audio_filename, ["scene_voices", "voice_refs", "audio", "music"]) if audio_filename else ""
 
         use_audio_ref = bool(voice_mode == "character" and audio_path and speech_text)
 
@@ -4666,6 +4738,7 @@ async def api_generate_scene_video_tela(request):
             ref_paths.append(char_img_path)
         if motion_vid_path:
             ref_paths.append(motion_vid_path)
+
 
         final_vid_prompt = build_scene_video_prompt_with_conditions(
             subject_prompt=subject_prompt,
@@ -4697,12 +4770,22 @@ async def api_generate_scene_video_tela(request):
         os.makedirs(save_dir, exist_ok=True)
         out_vid_name = f"vid_tela_{uuid.uuid4().hex[:8]}.mp4"
         dst_vid_path = os.path.abspath(os.path.join(save_dir, out_vid_name))
+        extra_loras = []
+        raw_extra_loras = (data.get("extra_loras_json") or "").strip()
+        if raw_extra_loras:
+            try:
+                parsed_loras = json.loads(raw_extra_loras)
+                if isinstance(parsed_loras, list):
+                    extra_loras = parsed_loras
+            except Exception:
+                extra_loras = []
 
         cmd = build_tela_render_command(
             start_img_path=start_img_path,
             output_mp4_path=dst_vid_path,
             prompt_text=final_vid_prompt,
             neg_prompt_text=neg_prompt,
+            last_img_path=last_img_path,
             ref_paths=ref_paths,
             audio_path=audio_path if use_audio_ref else "",
             width=target_w,
@@ -4712,6 +4795,7 @@ async def api_generate_scene_video_tela(request):
             seedance_cfg=seedance_cfg,
             seed=seed_val,
             use_upscaler=use_upscaler,
+            extra_loras=extra_loras,
         )
 
         with open(os.path.join(save_dir, "last_tela_cmd.txt"), "w", encoding="utf-8") as cf:
@@ -4726,7 +4810,13 @@ async def api_generate_scene_video_tela(request):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        stdout_bytes, stderr_bytes = await proc.communicate()
+        ACTIVE_TELA_PROCS[scene_index] = proc
+        try:
+            stdout_bytes, stderr_bytes = await proc.communicate()
+        finally:
+            if ACTIVE_TELA_PROCS.get(scene_index) is proc:
+                ACTIVE_TELA_PROCS.pop(scene_index, None)
+
 
         if proc.returncode != 0 or not os.path.exists(dst_vid_path):
             err_log = (stderr_bytes or stdout_bytes or b"").decode("utf-8", errors="replace")[-1500:]
@@ -4773,6 +4863,93 @@ async def api_generate_scene_video_tela(request):
         traceback.print_exc()
         return web.json_response({"error": str(e)}, status=500)
 
+# =========================================================================
+# 17.6 API จัดการ Extra LoRAs ส่วนกลางสำหรับ Tela CLI (สูงสุด 3 รายการ)
+# =========================================================================
+TELA_GLOBAL_LORAS_FILE = os.path.join(UPLOADS_DIR, "tela_global_loras.json")
+
+def _load_tela_global_loras() -> list[dict]:
+    if not os.path.exists(TELA_GLOBAL_LORAS_FILE):
+        return []
+    try:
+        with open(TELA_GLOBAL_LORAS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+def _save_tela_global_loras(items: list[dict]):
+    os.makedirs(os.path.dirname(TELA_GLOBAL_LORAS_FILE), exist_ok=True)
+    with open(TELA_GLOBAL_LORAS_FILE, "w", encoding="utf-8") as f:
+        json.dump(items[:3], f, ensure_ascii=False, indent=2)
+
+@PromptServer.instance.routes.get("/director_api/get_tela_global_loras")
+async def api_get_tela_global_loras(request):
+    return web.json_response({"status": "success", "loras": _load_tela_global_loras()})
+
+@PromptServer.instance.routes.post("/director_api/save_tela_global_loras")
+async def api_save_tela_global_loras(request):
+    try:
+        data = await request.json()
+        loras = data.get("loras") or []
+        _save_tela_global_loras(loras)
+        return web.json_response({"status": "success", "loras": _load_tela_global_loras()})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+@PromptServer.instance.routes.post("/director_api/browse_tela_lora_file")
+async def api_browse_tela_lora_file(request):
+    def _open_dialog():
+        default_dir = r"H:\ComfyUI_windows_portable_nvidia\ComfyUI_windows_portable\ComfyUI\models\loras"
+        if not os.path.exists(default_dir):
+            default_dir = os.path.expanduser("~")
+
+        ps_script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$f = New-Object System.Windows.Forms.OpenFileDialog; "
+            "$f.Title = 'เลือกไฟล์ LoRA (.safetensors)'; "
+            f"$f.InitialDirectory = '{default_dir}'; "
+            "$f.Filter = 'LoRA Safetensors (*.safetensors)|*.safetensors|All Files (*.*)|*.*'; "
+            "if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { "
+            "  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+            "  Write-Output $f.FileName "
+            "}"
+        )
+
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        return (res.stdout or "").strip()
+
+    try:
+        loop = asyncio.get_running_loop()
+        selected_path = await loop.run_in_executor(None, _open_dialog)
+        if not selected_path:
+            return web.json_response({"status": "cancelled"})
+
+        loras = _load_tela_global_loras()
+        if len(loras) >= 3:
+            return web.json_response({"error": "เพิ่ม LoRA ได้สูงสุด 3 รายการครับ"}, status=400)
+
+        new_item = {
+            "id": uuid.uuid4().hex[:8],
+            "name": os.path.basename(selected_path),
+            "path": os.path.abspath(selected_path),
+            "strength": 0.8,
+            "enabled": True,
+        }
+        loras.append(new_item)
+        _save_tela_global_loras(loras)
+        return web.json_response({"status": "success", "loras": loras})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+
 @PromptServer.instance.routes.post("/director_api/upload_scene_dropped_media")
 async def api_upload_scene_dropped_media(request):
     try:
@@ -4817,6 +4994,39 @@ async def api_upload_scene_dropped_media(request):
             "status": "success",
             "filename": new_name,
             "url": f"/studio/uploads/{subdir}/{new_name}"
+        })
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+@PromptServer.instance.routes.post("/director_api/clear_vram")
+async def api_clear_vram(request):
+    try:
+        import gc
+        import torch
+        import comfy.model_management as mm
+
+        mm.unload_all_models()
+        mm.soft_empty_cache()
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
+
+        # ดึงสถานะ VRAM ปัจจุบันจาก nvidia-smi
+        vram_info = ""
+        try:
+            res = subprocess.run(
+                ["nvidia-smi", "--query-gpu=memory.used,memory.free,memory.total", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=3
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                used_mb, free_mb, total_mb = [x.strip() for x in res.stdout.strip().splitlines()[0].split(",")]
+                vram_info = f"ใช้ไป {used_mb} MB | ว่าง {free_mb} MB (ทั้งหมด {total_mb} MB)"
+        except Exception:
+            pass
+
+        return web.json_response({
+            "status": "success",
+            "vram_info": vram_info
         })
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
