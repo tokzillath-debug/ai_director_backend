@@ -12,6 +12,7 @@ import mysql.connector
 import folder_paths
 import copy
 import re
+import wave
 import zipfile
 import io
 from aiohttp import web
@@ -569,11 +570,20 @@ async def api_build_timeline_video_prompt(request):
             if str(t.get("time", "")).strip() or str(t.get("action", "")).strip()
         )
 
-        no_speech_rule = ""
-        if voice_mode in ("narrator", "none"):
-            no_speech_rule = (
-                "- CRITICAL: Characters MUST NOT speak or move their lips as if talking. "
-                "Keep mouths closed with silent physical acting only.\n"
+        if voice_mode == "character":
+            voice_rule = (
+                "- CRITICAL: The main character speaks and lip-syncs accurately to <audio1> while performing the actions. "
+                "Do NOT include closed mouth or off-screen narrator.\n"
+            )
+        elif voice_mode == "narrator":
+            voice_rule = (
+                "- CRITICAL: <audio1> is strictly an off-screen voiceover narration. "
+                "Characters MUST keep their mouths tightly closed with zero lip movement.\n"
+            )
+        else:
+            voice_rule = (
+                "- CRITICAL: Silent scene with no dialogue and no <audio1>. "
+                "Characters MUST keep their mouths closed.\n"
             )
 
         sys_instruction = (
@@ -585,7 +595,7 @@ async def api_build_timeline_video_prompt(request):
             "2. Preserve visual style, camera lens, lighting, environment, and character details from the Base Video Prompt where they do not conflict with the timeline.\n"
             "3. Format the output clearly with exact timestamp brackets in chronological order until the end of the scene, "
             "like: [0-1.5s] ..., [1.5-2.5s] ..., [2.5-3s] ...\n"
-            f"{no_speech_rule}"
+            f"{voice_rule}"
             "4. Output ONLY the final English prompt text. Do not include markdown, explanations, or Thai text."
         )
 
@@ -2070,6 +2080,42 @@ async def api_generate_storyboard_grid(request):
 # =========================================================================
 # 17. API เจนวิดีโอ MiniMax H3 + ดึงเฟรมสุดท้าย
 # =========================================================================
+VOICE_MODE_PROMPT_SUFFIXES = {
+    "character": "[Lip-Sync Instruction]: The main character immediately looks toward the target and speaks clearly, lip-syncing accurately to <audio1> throughout the entire shot with natural mouth movements, expressive facial gestures, and synced jaw motion.",
+    "narrator": "[Off-Screen Narration]: <audio1> serves strictly as an off-screen voiceover narration. Every character visible in the frame keeps their mouth completely closed and silent at all times, showing only subtle facial expressions, breathing, and natural body movement without any lip movement.",
+    "none": "[Silent Action Scene]: Purely visual action and ambient atmosphere with zero spoken dialogue. All characters keep their mouths firmly closed and focus entirely on physical movement and environmental reaction.",
+}
+
+VOICE_MODE_NEGATIVE_KEYWORDS = {
+    "character": "closed mouth, silent, frozen face, static lips",
+    "narrator": "talking, speaking, open mouth, moving lips, lip-sync, singing, dialogue",
+    "none": "talking, speaking, open mouth, moving lips, speech, voiceover",
+}
+
+
+def strip_old_voice_mode_blocks(prompt_text: str) -> str:
+    """ล้างข้อความ [Lip-Sync Instruction] / [Off-Screen Narration] / [Silent Action Scene] ของเก่าออกก่อนเสมอ"""
+    import re
+    cleaned = re.sub(r"\s*\[Lip-Sync Instruction\]:[\s\S]*?(?=\n\s*\[|\Z)", "", prompt_text or "")
+    cleaned = re.sub(r"\s*\[Off-Screen Narration\]:[\s\S]*?(?=\n\s*\[|\Z)", "", cleaned)
+    cleaned = re.sub(r"\s*\[Silent Action Scene\]:[\s\S]*?(?=\n\s*\[|\Z)", "", cleaned)
+    return cleaned.strip()
+
+
+def apply_voice_mode_prompt_suffixes(prompt_text: str, neg_prompt_text: str, voice_mode: str) -> tuple[str, str]:
+    """ต่อท้าย video_prompt ด้วยข้อความตามโหมดเสียงพูด และเพิ่มคำสำคัญใน negative_prompt (ถ้ายังไม่มี)"""
+    mode = (voice_mode or "none").strip().lower()
+    suffix = VOICE_MODE_PROMPT_SUFFIXES.get(mode, "")
+    neg_kw = VOICE_MODE_NEGATIVE_KEYWORDS.get(mode, "")
+    cleaned = strip_old_voice_mode_blocks(prompt_text)
+    if suffix:
+        cleaned = (cleaned + "\n\n" + suffix).strip()
+    neg = (neg_prompt_text or "").strip()
+    if neg_kw and neg_kw not in neg:
+        neg = (neg + ", " + neg_kw).strip(", ") if neg else neg_kw
+    return cleaned, neg
+
+
 def build_scene_video_prompt_with_conditions(
     subject_prompt: str,
     voice_mode: str = "none",          # "character" | "narrator" | "none"
@@ -3113,6 +3159,7 @@ async def api_generate_scene_voice(request):
         voice_name = (data.get("voice_name") or "").strip()
         emotion = (data.get("emotion") or "").strip()
         explicit_sample_text = (data.get("sample_text") or "").strip()
+        ghost_echo = bool(data.get("ghost_echo"))
 
         tts_text = original_text
         print("ORIG_TEXT:", repr(original_text), "| TTS_TEXT:", repr(tts_text))
@@ -3160,6 +3207,43 @@ async def api_generate_scene_voice(request):
                 shutil.copy2(saved_path, os.path.join(comfy_8188_in, saved_name))
         except Exception as copy_err:
             print("[Copy Voice to 8188 Input Warning]:", copy_err)
+
+        if ghost_echo and os.path.exists(saved_path):
+            try:
+                import shutil
+                import sys
+                ffmpeg_bin = shutil.which("ffmpeg")
+                if not ffmpeg_bin:
+                    # ค้นหา ffmpeg.exe ในโฟลเดอร์ข้างเคียงของ Python / ComfyUI Portable
+                    py_dir = os.path.dirname(sys.executable)
+                    for cand in (
+                        os.path.join(py_dir, "ffmpeg.exe"),
+                        os.path.join(py_dir, "Scripts", "ffmpeg.exe"),
+                        os.path.join(os.path.dirname(py_dir), "ffmpeg.exe"),
+                        r"C:\ffmpeg\bin\ffmpeg.exe",
+                    ):
+                        if os.path.exists(cand):
+                            ffmpeg_bin = cand
+                            break
+
+                if not ffmpeg_bin:
+                    print("[Ghost Echo Warning]: ไม่พบ ffmpeg.exe ในเครื่อง!")
+                else:
+                    tmp_echo = saved_path + ".echo.wav"
+                    # เติมความเงียบท้ายคลิป 1.2 วินาทีก่อนใส่ Echo เพื่อไม่ให้หางเสียงก้องโดนตัดขาดตอนจบประโยค
+                    af_filter = "apad=pad_dur=0.8,aecho=0.85:0.85:160|320:0.35|0.18"
+                    res_ff = subprocess.run(
+                        [ffmpeg_bin, "-y", "-i", saved_path, "-af", af_filter, tmp_echo],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if res_ff.returncode == 0 and os.path.exists(tmp_echo):
+                        os.replace(tmp_echo, saved_path)
+                        print("[Ghost Echo] ใส่เอฟเฟกต์เสียงก้องสำเร็จ:", saved_path)
+                    else:
+                        print("[Ghost Echo FFmpeg Error]:", res_ff.stderr[:300])
+            except Exception as echo_err:
+                print("[Ghost Echo Exception]:", echo_err)
 
         return web.json_response({
             "status": "success",
@@ -3843,7 +3927,8 @@ async def api_rewrite_video_prompt_no_speech(request):
     try:
         data = await request.json()
         orig_prompt = (data.get("prompt") or "").strip()
-        voice_mode = data.get("voice_mode", "none")
+        voice_mode = (data.get("voice_mode") or "character").strip().lower()
+        dialogue_text = (data.get("dialogue_text") or "").strip()
 
         if not orig_prompt:
             return web.json_response({"error": "ไม่มีข้อความพรอมต์ต้นฉบับ"}, status=400)
@@ -3868,19 +3953,40 @@ async def api_rewrite_video_prompt_no_speech(request):
         if not api_key:
             return web.json_response({"error": "ไม่พบ Gemini API Key ในระบบ"}, status=500)
 
-        sys_instruction = (
-            "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
-            "NO character speaks, talks, whispers, opens their mouth, or makes any vocal sounds. "
-            "Remove all dialogue, speech descriptions, lip movements, and audio reference tags like <audio1>. "
-            "Explicitly state that all characters keep their mouths firmly closed throughout the entire shot, "
-            "performing only silent physical actions and subtle facial expressions without speaking. "
-            "Keep the exact same visual style, camera movement, lighting, and scene environment. "
-            "Return ONLY a valid JSON object with a single key 'updated_prompt'."
-        )
+        if voice_mode == "character":
+            sys_instruction = (
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
+                "the main character speaks their dialogue and lip-syncs accurately to <audio1> throughout the entire shot. "
+                "Remove ALL closed-mouth / off-screen narrator wording such as 'keeps his mouth firmly closed', "
+                "'zero lip movement', 'without speaking', or 'off-screen narrator'. "
+                "End the prompt with this exact sentence: "
+                "'Ai Phaen speaks clearly, lip-syncing accurately to <audio1> throughout the entire shot with natural mouth movements and expressive facial gestures.' "
+                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+            )
+        elif voice_mode == "narrator":
+            sys_instruction = (
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
+                "<audio1> serves strictly as an off-screen voiceover narration, and all characters visible in the frame "
+                "keep their mouths completely closed with zero lip movement, performing only silent physical actions "
+                "and subtle facial expressions. Remove any character dialogue or lip-sync descriptions. "
+                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+            )
+        else:
+            sys_instruction = (
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt as a "
+                "purely silent visual action scene with zero spoken dialogue and zero voiceover. "
+                "Remove all references to <audio1>, spoken dialogue, and lip movements. "
+                "All characters keep their mouths firmly closed with zero lip movement throughout the entire shot, "
+                "performing only silent physical actions and subtle facial expressions. "
+                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+            )
 
         payload = {
             "systemInstruction": {"parts": [{"text": sys_instruction}]},
-            "contents": [{"role": "user", "parts": [{"text": f"Voice mode: {voice_mode}\nOriginal prompt:\n{orig_prompt}"}]}],
+            "contents": [{"role": "user", "parts": [{"text": f"Voice mode: {voice_mode}\nDialogue text:\n{dialogue_text or '(none)'}\nOriginal prompt:\n{orig_prompt}"}]}],
             "generationConfig": {
                 "temperature": 0.3,
                 "responseMimeType": "application/json",
@@ -4262,6 +4368,73 @@ def _resolve_local_media_path(filename: str, subdirs: list[str]) -> str:
             return os.path.abspath(path)
     return ""
 
+def extract_speech_delay_seconds(prompt_text: str) -> float:
+    """อ่านเวลาหน่วงก่อนเริ่มพูด (วินาที) จากแท็ก [delay:Xs] หรือไทม์ไลน์ใน Video Prompt"""
+    if not prompt_text:
+        return 0.0
+
+    # 1. ตรวจหาแท็กสั่งหน่วงเวลาโดยตรง เช่น [delay:2.5s] หรือ [silence:2.5]
+    direct_match = re.search(r'\[(?:delay|silence)\s*:\s*(\d+(?:\.\d+)?)\s*s?\]', prompt_text, re.IGNORECASE)
+    if direct_match:
+        return max(0.0, float(direct_match.group(1)))
+
+    # 2. ตรวจหาไทม์ไลน์ เช่น [0-2.5s] ... [2.5-7s] ที่ท่อนหลังมีคำสั่งพูดหรือ <audio1>
+    segments = list(re.finditer(
+        r'(\d+(?:\.\d+)?)\s*s?\s*[-–]\s*(\d+(?:\.\d+)?)\s*s?\s*:?\s*([^\n]+)',
+        prompt_text,
+        re.IGNORECASE
+    ))
+    speech_pattern = re.compile(r'(<audio1>|lip-?sync|speaks?\b|talking\b|dialogue|narration|voiceover)', re.IGNORECASE)
+
+    for seg in segments:
+        start_sec = float(seg.group(1))
+        desc = seg.group(3)
+        if start_sec > 0.0 and speech_pattern.search(desc):
+            return start_sec
+
+    # 3. ตรวจหารูปแบบ "at 2.5s ... speaks / <audio1>"
+    at_match = re.search(
+        r'(?:at|from|after)\s+(\d+(?:\.\d+)?)\s*s(?:econds?)?\b[^.\n]{0,80}?(?:<audio1>|lip-?sync|speaks?\b|talking\b)',
+        prompt_text,
+        re.IGNORECASE
+    )
+    if at_match:
+        return max(0.0, float(at_match.group(1)))
+
+    return 0.0
+
+
+def prepend_silence_to_wav(wav_path: str, delay_seconds: float) -> str:
+    """เติมความเงียบไว้ด้านหน้าไฟล์ .wav ตามจำนวนวินาทีที่ระบุ แล้วคืนค่าพาธไฟล์ใหม่"""
+    if not wav_path or not os.path.exists(wav_path) or delay_seconds <= 0.0:
+        return wav_path
+
+    try:
+        folder = os.path.dirname(wav_path)
+        base_name = os.path.basename(wav_path)
+        clean_base = re.sub(r'^padded_\d+p\d+s_', '', base_name)
+        tag = f"{delay_seconds:.2f}".replace('.', 'p')
+        out_path = os.path.join(folder, f"padded_{tag}s_{clean_base}")
+
+        with wave.open(wav_path, 'rb') as src:
+            params = src.getparams()
+            nchannels, sampwidth, framerate = params.nchannels, params.sampwidth, params.framerate
+            frames = src.readframes(src.getnframes())
+
+        silence_frames_count = int(round(framerate * delay_seconds))
+        silence_bytes = b'\x00' * (silence_frames_count * nchannels * sampwidth)
+
+        with wave.open(out_path, 'wb') as dst:
+            dst.setparams(params)
+            dst.writeframes(silence_bytes + frames)
+
+        print(f"[Audio Padding] Prepended {delay_seconds:.2f}s silence -> {out_path}")
+        return out_path
+    except Exception as e:
+        print(f"[Audio Padding Warning] Failed to prepend silence: {e}")
+        return wav_path
+
+
 def build_tela_render_command(
     start_img_path: str,
     output_mp4_path: str,
@@ -4337,6 +4510,10 @@ def build_tela_render_command(
         if r_path and os.path.exists(r_path):
             cmd.extend(["--ref", r_path])
 
+    delay_sec = extract_speech_delay_seconds(prompt_text)
+    if delay_sec > 0.0 and audio_path and audio_path.lower().endswith(".wav"):
+        audio_path = prepend_silence_to_wav(audio_path, delay_sec)
+
     if audio_path and os.path.exists(audio_path):
         cmd.extend(["--audio", audio_path])
 
@@ -4381,6 +4558,58 @@ async def api_cancel_scene_video_tela(request):
         return web.json_response({"status": "success", "killed": killed})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
+ACTIVE_TELA_PROGRESS = {}  # เก็บสถานะ Step ล่าสุดของแต่ละซีน {scene_index: {"stage": "...", "percent": 0}}
+
+@PromptServer.instance.routes.get("/director_api/get_tela_progress")
+async def api_get_tela_progress(request):
+    try:
+        scene_index = int(request.query.get("scene_index", -1))
+        info = ACTIVE_TELA_PROGRESS.get(scene_index) or {"stage": "", "percent": 0, "active": False}
+        return web.json_response({"status": "success", **info})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+def _parse_tela_log_line(raw_line: str) -> tuple[str, int | None]:
+    """แปลงข้อความ Log จาก tela.exe เป็นป้ายสถานะสั้นๆ และเปอร์เซ็นต์ (ถ้ามี)"""
+    import re
+    clean = re.sub(r"\x1b\[[0-9;]*[mK]", "", raw_line).strip()
+    if not clean:
+        return "", None
+
+    low = clean.lower()
+
+    # 1. จับ Step เช่น "Step 1/4", "step 2 of 4", "[2/4]"
+    m_step = re.search(r"(?:step\s*)?(\d+)\s*(?:/|of)\s*(\d+)", low)
+    if m_step and ("step" in low or "euler" in low or "denois" in low or "sampl" in low or "%" in low):
+        cur_s, tot_s = int(m_step.group(1)), max(1, int(m_step.group(2)))
+        if cur_s <= tot_s and tot_s <= 100:
+            pct = min(85, int(round((cur_s / tot_s) * 80)))
+            return f"Step {cur_s}/{tot_s}", pct
+
+    # 2. จับเปอร์เซ็นต์ตรงๆ เช่น "45%"
+    m_pct = re.search(r"(\d{1,3})\s*%", clean)
+    if m_pct:
+        pct_val = min(99, int(m_pct.group(1)))
+        if "upscal" in low or "relayvsr" in low:
+            return f"Upscale {pct_val}%", pct_val
+        if "vae" in low or "decod" in low:
+            return f"VAE Decode {pct_val}%", pct_val
+        return f"กำลังเรนเดอร์ {pct_val}%", pct_val
+
+    # 3. จับขั้นตอนหลักของ Tela
+    if "relayvsr" in low or "upscal" in low:
+        return "Upscaling (RelayVSR)...", 88
+    if "vae" in low or "decod" in low:
+        return "VAE Decoding...", 82
+    if "text" in low and ("encod" in low or "load" in low):
+        return "Encoding Prompt...", 10
+    if "load" in low or "checkpoint" in low or "lora" in low or "quant" in low:
+        return "โหลดโมเดลเข้า GPU...", 5
+    if "encod" in low and ("mp4" in low or "video" in low or "mux" in low or "sav" in low):
+        return "บันทึกไฟล์ MP4...", 95
+
+    return "", None
+
 
 @PromptServer.instance.routes.post("/director_api/generate_scene_video_tela")
 async def api_generate_scene_video_tela(request):
@@ -4480,6 +4709,9 @@ async def api_generate_scene_video_tela(request):
             char_tag="<Picture 3>" if prod_img_path else "<Picture 2>",
         )
 
+        # ต่อท้ายข้อความตามโหมดเสียงพูด (character / narrator / none) และเติมคำสำคัญใน negative_prompt
+        final_vid_prompt, neg_prompt = apply_voice_mode_prompt_suffixes(final_vid_prompt, neg_prompt, voice_mode)
+
         megapixels = float(data.get("megapixels") or 0.0)
         if data.get("width") and data.get("height"):
             target_w = int(data["width"])
@@ -4534,23 +4766,54 @@ async def api_generate_scene_video_tela(request):
 
         print("[Tela CLI Running]:", subprocess.list2cmdline(cmd))
 
+        ACTIVE_TELA_PROGRESS[scene_index] = {"stage": "เริ่มต้น Tela CLI...", "percent": 2, "active": True}
+
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
         )
         ACTIVE_TELA_PROCS[scene_index] = proc
+
+        collected_logs = []
         try:
-            stdout_bytes, stderr_bytes = await proc.communicate()
+            buf = b""
+            while True:
+                chunk = await proc.stdout.read(256)
+                if not chunk:
+                    break
+                buf += chunk
+                # แยกทั้ง \n และ \r เพื่อให้จับ Progress Bar ที่วิ่งทับบรรทัดเดิมได้ทันที
+                while b"\n" in buf or b"\r" in buf:
+                    idx_n = buf.find(b"\n")
+                    idx_r = buf.find(b"\r")
+                    split_indices = [i for i in (idx_n, idx_r) if i != -1]
+                    cut = min(split_indices)
+                    line_bytes = buf[:cut]
+                    buf = buf[cut + 1:]
+
+                    line_str = line_bytes.decode("utf-8", errors="replace").strip()
+                    if line_str:
+                        collected_logs.append(line_str)
+                        stage_txt, pct_val = _parse_tela_log_line(line_str)
+                        if stage_txt:
+                            cur_info = ACTIVE_TELA_PROGRESS.get(scene_index) or {"stage": "", "percent": 0, "active": True}
+                            cur_info["stage"] = stage_txt
+                            if pct_val is not None:
+                                cur_info["percent"] = pct_val
+                            cur_info["active"] = True
+                            ACTIVE_TELA_PROGRESS[scene_index] = cur_info
+
+            await proc.wait()
         finally:
             if ACTIVE_TELA_PROCS.get(scene_index) is proc:
                 ACTIVE_TELA_PROCS.pop(scene_index, None)
-
+            ACTIVE_TELA_PROGRESS.pop(scene_index, None)
 
         if proc.returncode != 0 or not os.path.exists(dst_vid_path):
-            err_log = (stderr_bytes or stdout_bytes or b"").decode("utf-8", errors="replace")[-1500:]
-            print("[Tela CLI Error]:", err_log)
+            err_log = "\n".join(collected_logs)[-1500:]
             return web.json_response({"error": f"Tela CLI ล้มเหลว (code {proc.returncode}): {err_log}"}, status=500)
+
 
         if use_audio_ref and audio_path and os.path.exists(audio_path):
             ffmpeg_exe = shutil.which("ffmpeg")
@@ -4756,6 +5019,52 @@ async def api_clear_vram(request):
         return web.json_response({
             "status": "success",
             "vram_info": vram_info
+        })
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+@PromptServer.instance.routes.post("/director_api/upload_scene_audio")
+async def api_upload_scene_audio(request):
+    try:
+        reader = await request.multipart()
+        saved_name = ""
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.filename:
+                ext = os.path.splitext(part.filename)[1].lower() or ".wav"
+                saved_name = f"merged_vo_{uuid.uuid4().hex[:8]}{ext}"
+                
+                # 1. บันทึกลงโฟลเดอร์ uploads/scene_voices
+                save_dir = os.path.join(UPLOADS_DIR, "scene_voices")
+                os.makedirs(save_dir, exist_ok=True)
+                dst_path = os.path.join(save_dir, saved_name)
+                
+                with open(dst_path, "wb") as f:
+                    while True:
+                        chunk = await part.read_chunk()
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                
+                # 2. คัดลอกไปไว้ในโฟลเดอร์ input ของ ComfyUI ด้วย (เผื่อใช้กับโหนดเสียง)
+                try:
+                    import shutil
+                    import folder_paths
+                    comfy_in = folder_paths.get_input_directory()
+                    shutil.copy2(dst_path, os.path.join(comfy_in, saved_name))
+                except Exception:
+                    pass
+                break
+
+        if not saved_name:
+            return web.json_response({"error": "ไม่พบไฟล์เสียงที่อัปโหลด"}, status=400)
+
+        return web.json_response({
+            "status": "success",
+            "name": saved_name,
+            "filename": saved_name,
+            "audio_url": f"/studio/uploads/scene_voices/{saved_name}"
         })
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)

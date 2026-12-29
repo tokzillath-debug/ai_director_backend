@@ -12,6 +12,7 @@ import mysql.connector
 import folder_paths
 import copy
 import re
+import wave
 import zipfile
 import io
 from aiohttp import web
@@ -569,11 +570,20 @@ async def api_build_timeline_video_prompt(request):
             if str(t.get("time", "")).strip() or str(t.get("action", "")).strip()
         )
 
-        no_speech_rule = ""
-        if voice_mode in ("narrator", "none"):
-            no_speech_rule = (
-                "- CRITICAL: Characters MUST NOT speak or move their lips as if talking. "
-                "Keep mouths closed with silent physical acting only.\n"
+        if voice_mode == "character":
+            voice_rule = (
+                "- CRITICAL: The main character speaks and lip-syncs accurately to <audio1> while performing the actions. "
+                "Do NOT include closed mouth or off-screen narrator.\n"
+            )
+        elif voice_mode == "narrator":
+            voice_rule = (
+                "- CRITICAL: <audio1> is strictly an off-screen voiceover narration. "
+                "Characters MUST keep their mouths tightly closed with zero lip movement.\n"
+            )
+        else:
+            voice_rule = (
+                "- CRITICAL: Silent scene with no dialogue and no <audio1>. "
+                "Characters MUST keep their mouths closed.\n"
             )
 
         sys_instruction = (
@@ -585,7 +595,7 @@ async def api_build_timeline_video_prompt(request):
             "2. Preserve visual style, camera lens, lighting, environment, and character details from the Base Video Prompt where they do not conflict with the timeline.\n"
             "3. Format the output clearly with exact timestamp brackets in chronological order until the end of the scene, "
             "like: [0-1.5s] ..., [1.5-2.5s] ..., [2.5-3s] ...\n"
-            f"{no_speech_rule}"
+            f"{voice_rule}"
             "4. Output ONLY the final English prompt text. Do not include markdown, explanations, or Thai text."
         )
 
@@ -2070,6 +2080,42 @@ async def api_generate_storyboard_grid(request):
 # =========================================================================
 # 17. API เจนวิดีโอ MiniMax H3 + ดึงเฟรมสุดท้าย
 # =========================================================================
+VOICE_MODE_PROMPT_SUFFIXES = {
+    "character": "[Lip-Sync Instruction]: The main character immediately looks toward the target and speaks clearly, lip-syncing accurately to <audio1> throughout the entire shot with natural mouth movements, expressive facial gestures, and synced jaw motion.",
+    "narrator": "[Off-Screen Narration]: <audio1> serves strictly as an off-screen voiceover narration. Every character visible in the frame keeps their mouth completely closed and silent at all times, showing only subtle facial expressions, breathing, and natural body movement without any lip movement.",
+    "none": "[Silent Action Scene]: Purely visual action and ambient atmosphere with zero spoken dialogue. All characters keep their mouths firmly closed and focus entirely on physical movement and environmental reaction.",
+}
+
+VOICE_MODE_NEGATIVE_KEYWORDS = {
+    "character": "closed mouth, silent, frozen face, static lips",
+    "narrator": "talking, speaking, open mouth, moving lips, lip-sync, singing, dialogue",
+    "none": "talking, speaking, open mouth, moving lips, speech, voiceover",
+}
+
+
+def strip_old_voice_mode_blocks(prompt_text: str) -> str:
+    """ล้างข้อความ [Lip-Sync Instruction] / [Off-Screen Narration] / [Silent Action Scene] ของเก่าออกก่อนเสมอ"""
+    import re
+    cleaned = re.sub(r"\s*\[Lip-Sync Instruction\]:[\s\S]*?(?=\n\s*\[|\Z)", "", prompt_text or "")
+    cleaned = re.sub(r"\s*\[Off-Screen Narration\]:[\s\S]*?(?=\n\s*\[|\Z)", "", cleaned)
+    cleaned = re.sub(r"\s*\[Silent Action Scene\]:[\s\S]*?(?=\n\s*\[|\Z)", "", cleaned)
+    return cleaned.strip()
+
+
+def apply_voice_mode_prompt_suffixes(prompt_text: str, neg_prompt_text: str, voice_mode: str) -> tuple[str, str]:
+    """ต่อท้าย video_prompt ด้วยข้อความตามโหมดเสียงพูด และเพิ่มคำสำคัญใน negative_prompt (ถ้ายังไม่มี)"""
+    mode = (voice_mode or "none").strip().lower()
+    suffix = VOICE_MODE_PROMPT_SUFFIXES.get(mode, "")
+    neg_kw = VOICE_MODE_NEGATIVE_KEYWORDS.get(mode, "")
+    cleaned = strip_old_voice_mode_blocks(prompt_text)
+    if suffix:
+        cleaned = (cleaned + "\n\n" + suffix).strip()
+    neg = (neg_prompt_text or "").strip()
+    if neg_kw and neg_kw not in neg:
+        neg = (neg + ", " + neg_kw).strip(", ") if neg else neg_kw
+    return cleaned, neg
+
+
 def build_scene_video_prompt_with_conditions(
     subject_prompt: str,
     voice_mode: str = "none",          # "character" | "narrator" | "none"
@@ -3041,151 +3087,14 @@ async def api_serve_studio_uploads(request):
     return web.FileResponse(full_path)
 
 # =========================================================================
-# 20.5 API สร้างเสียงพากย์รายซีนผ่าน SanookAI Drama-3 Thai พอร์ต 8081 + Auto QC
+# 20.5 API สร้างเสียงพากย์รายซีนผ่าน SanookAI Drama-3 Thai พอร์ต 8081
 # =========================================================================
-F5_TTS_COMFY_URL = "http://127.0.0.1:8189"
 DRAMA3_TTS_URL = "http://127.0.0.1:8081/v1/audio/speech"
 SCENE_VOICES_DIR = os.path.join(UPLOADS_DIR, "scene_voices")
 
-F5_TTS_BASE_WORKFLOW = {
-    "18": {
-        "inputs": {
-            "audio": "F1-Telling.wav"
-        },
-        "class_type": "LoadAudio",
-        "_meta": {
-            "title": "Load Audio"
-        }
-    },
-    "19": {
-        "inputs": {
-            "sample_text": "แกแก ชั้นมีอะไรจะบอก",
-            "speech": "ก็ถูกจ๊าย...ถูกใจ",
-            "seed": 17,
-            "model": "model://F5-TTS-THAI.pt",
-            "vocoder": "auto",
-            "speed": 1,
-            "model_type": "F5TTS_Base",
-            "sample_audio": [
-                "18",
-                0
-            ]
-        },
-        "class_type": "F5TTSAudioInputs",
-        "_meta": {
-            "title": "F5-TTS Audio from input"
-        }
-    },
-    "21": {
-        "inputs": {
-            "filename_prefix": "audio/ComfyUI",
-            "format": "flac",
-            "audio": [
-                "19",
-                0
-            ]
-        },
-        "class_type": "SaveAudioAdvanced",
-        "_meta": {
-            "title": "Save Audio (Advanced)"
-        }
-    }
-}
 
-
-def prepare_thai_tts_text(raw_text: str) -> str:
-    """จัดรูปแบบข้อความภาษาไทยให้พูดต่อเนื่องเป็นธรรมชาติ ไม่แทรกช่องว่างทุกคำ"""
-    text = (raw_text or "").strip()
-    if not text:
-        return ""
-
-    # 1. แปลงขึ้นบรรทัดใหม่หรือเครื่องหมายขีด/ลูกน้ำ ให้เป็นเว้นวรรคจังหวะหายใจเดียว
-    text = re.sub(r"[\r\n,;/|]+", " ", text)
-
-    # 2. ลบอักขระพิเศษที่ทำให้ F5-TTS ออกเสียงซ่าหรือเพี้ยน
-    text = re.sub(r"[\"'“”‘’()\[\]{}<>*#_~`]+", "", text)
-
-    # 3. ยุบช่องว่างซ้ำซ้อนให้เหลือช่องว่างเดียว (คงเว้นวรรคตามจังหวะที่ผู้ใช้ตั้งใจไว้เท่านั้น)
-    normalized = re.sub(r"\s+", " ", text).strip()
-
-    return normalized
-
-def build_clip_context(data: dict) -> str:
-    """รวมบริบทของคลิปและซีน เพื่อให้ Auto QC ประเมินความหมายและอารมณ์ได้ตรงบริบท"""
-    parts = []
-    for label, key in [
-        ("บริบทคลิป", "ad_brief"),
-        ("สไตล์", "style_preset"),
-        ("อารมณ์ซีน", "emotion"),
-        ("บริบทซีน", "scene_context"),
-    ]:
-        val = (data.get(key) or "").strip()
-        if val:
-            parts.append(f"{label}: {val[:200]}")
-    return " | ".join(parts) if parts else "คลิปสั้น"
-
-
-async def run_voice_auto_qc(audio_path: str, original_text: str, clip_context: str) -> dict:
-    """
-    ตรวจไฟล์เสียงเทียบกับบทพูดต้นฉบับโดยอิงบริบทคลิป
-    1) ถอดเสียงด้วย faster-whisper (หากมี) เพื่อดูคำที่ได้ยินจริง
-    2) ให้ Gemini ประเมินว่าคำเพี้ยน/แยกพยางค์เสียความหมาย หรืออารมณ์หลุดบริบทไหม
-    """
-    heard_text = ""
-    try:
-        if audio_path and os.path.exists(audio_path):
-            heard_text = await asyncio.to_thread(_transcribe_file_path, audio_path)
-    except Exception as stt_err:
-        print("[Auto QC STT Warning]:", stt_err)
-
-    try:
-        from google.genai import types
-
-        client = get_safe_gemini_client()
-        prompt = (
-            "คุณคือผู้ตรวจคุณภาพเสียงพากย์ (Voice QC) ภาษาไทย "
-            "จงตรวจว่าเสียงที่สร้างออกมามีปัญหาการออกเสียงเพี้ยน แยกพยางค์จนเสียความหมาย หรืออารมณ์ไม่เข้ากับบริบทหรือไม่\n"
-            f"บริบทคลิป/ซีน: {clip_context}\n"
-            f"บทพูดต้นฉบับที่ต้องพูด: {original_text}\n"
-            f"ข้อความที่ถอดได้จากเสียง (STT): {heard_text or '(ถอดเสียงไม่ได้ ให้ตรวจจากไฟล์เสียงโดยตรง)'}\n\n"
-            'ตอบเป็น JSON เท่านั้น: {"passed": true/false, "score": 0.0-1.0, "issue": "สรุปจุดเพี้ยนสั้นๆ หากไม่ผ่าน"}'
-        )
-
-        contents = [prompt]
-        if audio_path and os.path.exists(audio_path):
-            mime = "audio/flac" if audio_path.lower().endswith(".flac") else "audio/wav"
-            with open(audio_path, "rb") as af:
-                contents.append(types.Part.from_bytes(data=af.read(), mime_type=mime))
-
-        resp = await asyncio.to_thread(
-            client.models.generate_content,
-            model="gemini-3.5-flash-lite",
-            contents=contents,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.2,
-            ),
-        )
-        parsed = json.loads(resp.text)
-        return {
-            "passed": bool(parsed.get("passed", False)),
-            "score": parsed.get("score"),
-            "heard": heard_text,
-            "issue": (parsed.get("issue") or "").strip(),
-        }
-    except Exception as qc_err:
-        print("[Auto QC LLM Warning]:", qc_err)
-        return {
-            "passed": True,
-            "score": None,
-            "heard": heard_text,
-            "issue": f"QC fallback: {qc_err}",
-        }
-
-
-def _resolve_f5tts_ref_audio(voice_name: str = "", emotion: str = "", explicit_sample_text: str = ""):
-    """หาไฟล์เสียงอ้างอิงและ sample_text จาก voice_library หรือโฟลเดอร์คลังเสียง แล้วคัดลอกเข้า F5TTS_INPUT_DIR"""
-    os.makedirs(F5TTS_INPUT_DIR, exist_ok=True)
+def _resolve_drama3_ref_audio(voice_name: str = "", emotion: str = "", explicit_sample_text: str = ""):
+    """หาพาธไฟล์เสียงต้นแบบ .wav จริงในเครื่องและ sample_text จาก voice_library หรือ VOICE_REFS_DIR"""
     ref_filename = ""
     sample_text = (explicit_sample_text or "").strip()
 
@@ -3200,7 +3109,7 @@ def _resolve_f5tts_ref_audio(voice_name: str = "", emotion: str = "", explicit_s
                 if clean_emo:
                     cur.execute(
                         "SELECT audio_filename, sample_text FROM voice_library WHERE voice_name = %s AND emotion = %s ORDER BY id DESC LIMIT 1",
-                        (clean_v, clean_emo)
+                        (clean_v, clean_emo),
                     )
                     row = cur.fetchone()
                 else:
@@ -3209,7 +3118,7 @@ def _resolve_f5tts_ref_audio(voice_name: str = "", emotion: str = "", explicit_s
                 if not row:
                     cur.execute(
                         "SELECT audio_filename, sample_text FROM voice_library WHERE voice_name = %s ORDER BY id DESC LIMIT 1",
-                        (clean_v,)
+                        (clean_v,),
                     )
                     row = cur.fetchone()
             conn.close()
@@ -3219,68 +3128,23 @@ def _resolve_f5tts_ref_audio(voice_name: str = "", emotion: str = "", explicit_s
                 if not sample_text:
                     sample_text = (row.get("sample_text") or "").strip()
         except Exception as db_err:
-            print("[F5-TTS Voice Lookup Warning]:", db_err)
+            print("[Drama-3 Voice Lookup Warning]:", db_err)
 
     if not ref_filename and clean_v.lower().endswith((".wav", ".mp3", ".flac", ".ogg", ".m4a")):
         ref_filename = os.path.basename(clean_v)
 
-    if not ref_filename:
-        ref_filename = "F1-Telling.wav"
+    ref_audio_path = ""
+    if ref_filename:
+        for d in (VOICE_REFS_DIR, folder_paths.get_input_directory()):
+            try:
+                p = os.path.join(d, ref_filename)
+                if os.path.exists(p):
+                    ref_audio_path = p
+                    break
+            except Exception:
+                continue
 
-    dst_in_f5 = os.path.join(F5TTS_INPUT_DIR, ref_filename)
-    if not os.path.exists(dst_in_f5):
-        candidate_sources = [
-            os.path.join(VOICE_REFS_DIR, ref_filename),
-            os.path.join(folder_paths.get_input_directory(), ref_filename),
-        ]
-        for src in candidate_sources:
-            if os.path.exists(src):
-                shutil.copy2(src, dst_in_f5)
-                break
-
-    return ref_filename, sample_text
-
-
-def build_f5_tts_workflow(
-    text: str,
-    ref_audio_filename: str = "F1-Telling.wav",
-    sample_text: str = "",
-    speed: float = 1.0,
-    seed: int | None = None,
-) -> dict:
-    wf = copy.deepcopy(F5_TTS_BASE_WORKFLOW)
-
-    if ref_audio_filename:
-        wf["18"]["inputs"]["audio"] = ref_audio_filename
-
-    wf["19"]["inputs"]["speech"] = text
-    if sample_text:
-        wf["19"]["inputs"]["sample_text"] = sample_text
-
-    try:
-        wf["19"]["inputs"]["speed"] = float(speed) if speed is not None else 1.0
-    except (TypeError, ValueError):
-        wf["19"]["inputs"]["speed"] = 1.0
-
-    if seed is not None:
-        wf["19"]["inputs"]["seed"] = int(seed)
-    else:
-        wf["19"]["inputs"]["seed"] = random.randint(1, 2**31 - 1)
-
-    wf["21"]["inputs"]["filename_prefix"] = f"scene_vo/f5_{uuid.uuid4().hex[:8]}"
-    return wf
-
-
-def _resolve_drama3_ref_path(ref_filename: str) -> str:
-    """หาพาธไฟล์เสียงต้นแบบ .wav จริงในเครื่องจากชื่อไฟล์ที่ resolve ได้"""
-    for d in (F5TTS_INPUT_DIR, VOICE_REFS_DIR, folder_paths.get_input_directory()):
-        try:
-            p = os.path.join(d, ref_filename)
-            if os.path.exists(p):
-                return p
-        except Exception:
-            continue
-    return ""
+    return ref_audio_path, sample_text
 
 
 @PromptServer.instance.routes.post("/director_api/generate_scene_voice")
@@ -3295,26 +3159,16 @@ async def api_generate_scene_voice(request):
         voice_name = (data.get("voice_name") or "").strip()
         emotion = (data.get("emotion") or "").strip()
         explicit_sample_text = (data.get("sample_text") or "").strip()
+        ghost_echo = bool(data.get("ghost_echo"))
 
-        enable_qc = bool(data.get("enable_voice_qc", True))
-        try:
-            max_retries = max(0, int(data.get("max_retries", 2 if enable_qc else 0)))
-        except (TypeError, ValueError):
-            max_retries = 2 if enable_qc else 0
-        if not enable_qc:
-            max_retries = 0
-
-        tts_text = prepare_thai_tts_text(original_text)
-        clip_context = build_clip_context(data)
-
+        tts_text = original_text
         print("ORIG_TEXT:", repr(original_text), "| TTS_TEXT:", repr(tts_text))
 
-        ref_audio_filename, resolved_sample_text = _resolve_f5tts_ref_audio(
+        ref_audio_path, resolved_sample_text = _resolve_drama3_ref_audio(
             voice_name=voice_name,
             emotion=emotion,
             explicit_sample_text=explicit_sample_text,
         )
-        ref_audio_path = _resolve_drama3_ref_path(ref_audio_filename)
 
         os.makedirs(SCENE_VOICES_DIR, exist_ok=True)
         comfy_8188_in = folder_paths.get_input_directory()
@@ -3325,75 +3179,45 @@ async def api_generate_scene_voice(request):
             if resolved_sample_text:
                 payload["reference_text"] = resolved_sample_text
 
-        total_attempts = max_retries + 1
-        last_result = None
-
         async with aiohttp.ClientSession() as session:
-            for attempt in range(1, total_attempts + 1):
-                async with session.post(
-                    tts_url,
-                    json=payload,
-                    headers={"Content-Type": "application/json"},
-                    timeout=aiohttp.ClientTimeout(total=120),
-                ) as resp:
-                    if resp.status != 200:
-                        err_text = (await resp.text())[:300]
-                        return web.json_response({"error": f"SanookAI Drama-3 (:8081) ปฏิเสธคำขอ ({resp.status}): {err_text}"}, status=400)
-                    audio_bytes = await resp.read()
+            async with session.post(
+                tts_url,
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=aiohttp.ClientTimeout(total=120),
+            ) as resp:
+                if resp.status != 200:
+                    err_text = (await resp.text())[:300]
+                    return web.json_response(
+                        {"error": f"SanookAI Drama-3 (:8081) ปฏิเสธคำขอ ({resp.status}): {err_text}"},
+                        status=400,
+                    )
+                audio_bytes = await resp.read()
 
-                if not audio_bytes:
-                    return web.json_response({"error": "ไม่ได้รับไฟล์เสียงจาก SanookAI Drama-3 (:8081)"}, status=500)
+        if not audio_bytes:
+            return web.json_response({"error": "ไม่ได้รับไฟล์เสียงจาก SanookAI Drama-3 (:8081)"}, status=500)
 
-                saved_name = f"scene_vo_{uuid.uuid4().hex[:8]}.wav"
-                saved_path = os.path.join(SCENE_VOICES_DIR, saved_name)
-                with open(saved_path, "wb") as f:
-                    f.write(audio_bytes)
+        saved_name = f"scene_vo_{uuid.uuid4().hex[:8]}.wav"
+        saved_path = os.path.join(SCENE_VOICES_DIR, saved_name)
+        with open(saved_path, "wb") as f:
+            f.write(audio_bytes)
 
-                try:
-                    if comfy_8188_in and os.path.isdir(comfy_8188_in):
-                        shutil.copy2(saved_path, os.path.join(comfy_8188_in, saved_name))
-                except Exception as copy_err:
-                    print("[Copy Voice to 8188 Input Warning]:", copy_err)
+        try:
+            if comfy_8188_in and os.path.isdir(comfy_8188_in):
+                shutil.copy2(saved_path, os.path.join(comfy_8188_in, saved_name))
+        except Exception as copy_err:
+            print("[Copy Voice to 8188 Input Warning]:", copy_err)
 
-                if not enable_qc:
-                    return web.json_response({
-                        "status": "success",
-                        "filename": saved_name,
-                        "audio_url": f"/studio/uploads/scene_voices/{saved_name}",
-                        "tts_text": tts_text,
-                        "attempt": attempt,
-                        "qc_status": "SKIPPED",
-                        "qc": {"passed": True, "score": None, "heard": "", "issue": ""},
-                    })
-
-                qc_res = await run_voice_auto_qc(
-                    audio_path=saved_path,
-                    original_text=original_text,
-                    clip_context=clip_context,
-                )
-                passed = bool(qc_res.get("passed"))
-                qc_status = "PASS" if passed else ("RETRY" if attempt < total_attempts else "ไม่แน่ใจ")
-
-                last_result = {
-                    "status": "success",
-                    "filename": saved_name,
-                    "audio_url": f"/studio/uploads/scene_voices/{saved_name}",
-                    "tts_text": tts_text,
-                    "attempt": attempt,
-                    "max_attempts": total_attempts,
-                    "qc_status": qc_status,
-                    "qc": qc_res,
-                }
-
-                if passed:
-                    return web.json_response(last_result)
-
-        return web.json_response(last_result)
+        return web.json_response({
+            "status": "success",
+            "filename": saved_name,
+            "audio_url": f"/studio/uploads/scene_voices/{saved_name}",
+            "tts_text": tts_text,
+        })
     except Exception as e:
         import traceback
         traceback.print_exc()
         return web.json_response({"error": f"{type(e).__name__}: {e}"}, status=500)
-
 # =========================================================================
 # 22. API พจนานุกรมคำอ่านและถอดคำอ่านแยกพยางค์ (MySQL + api_key.txt Rotation)
 # =========================================================================
@@ -4066,7 +3890,8 @@ async def api_rewrite_video_prompt_no_speech(request):
     try:
         data = await request.json()
         orig_prompt = (data.get("prompt") or "").strip()
-        voice_mode = data.get("voice_mode", "none")
+        voice_mode = (data.get("voice_mode") or "character").strip().lower()
+        dialogue_text = (data.get("dialogue_text") or "").strip()
 
         if not orig_prompt:
             return web.json_response({"error": "ไม่มีข้อความพรอมต์ต้นฉบับ"}, status=400)
@@ -4091,19 +3916,40 @@ async def api_rewrite_video_prompt_no_speech(request):
         if not api_key:
             return web.json_response({"error": "ไม่พบ Gemini API Key ในระบบ"}, status=500)
 
-        sys_instruction = (
-            "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
-            "NO character speaks, talks, whispers, opens their mouth, or makes any vocal sounds. "
-            "Remove all dialogue, speech descriptions, lip movements, and audio reference tags like <audio1>. "
-            "Explicitly state that all characters keep their mouths firmly closed throughout the entire shot, "
-            "performing only silent physical actions and subtle facial expressions without speaking. "
-            "Keep the exact same visual style, camera movement, lighting, and scene environment. "
-            "Return ONLY a valid JSON object with a single key 'updated_prompt'."
-        )
+        if voice_mode == "character":
+            sys_instruction = (
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
+                "the main character speaks their dialogue and lip-syncs accurately to <audio1> throughout the entire shot. "
+                "Remove ALL closed-mouth / off-screen narrator wording such as 'keeps his mouth firmly closed', "
+                "'zero lip movement', 'without speaking', or 'off-screen narrator'. "
+                "End the prompt with this exact sentence: "
+                "'Ai Phaen speaks clearly, lip-syncing accurately to <audio1> throughout the entire shot with natural mouth movements and expressive facial gestures.' "
+                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+            )
+        elif voice_mode == "narrator":
+            sys_instruction = (
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
+                "<audio1> serves strictly as an off-screen voiceover narration, and all characters visible in the frame "
+                "keep their mouths completely closed with zero lip movement, performing only silent physical actions "
+                "and subtle facial expressions. Remove any character dialogue or lip-sync descriptions. "
+                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+            )
+        else:
+            sys_instruction = (
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt as a "
+                "purely silent visual action scene with zero spoken dialogue and zero voiceover. "
+                "Remove all references to <audio1>, spoken dialogue, and lip movements. "
+                "All characters keep their mouths firmly closed with zero lip movement throughout the entire shot, "
+                "performing only silent physical actions and subtle facial expressions. "
+                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+            )
 
         payload = {
             "systemInstruction": {"parts": [{"text": sys_instruction}]},
-            "contents": [{"role": "user", "parts": [{"text": f"Voice mode: {voice_mode}\nOriginal prompt:\n{orig_prompt}"}]}],
+            "contents": [{"role": "user", "parts": [{"text": f"Voice mode: {voice_mode}\nDialogue text:\n{dialogue_text or '(none)'}\nOriginal prompt:\n{orig_prompt}"}]}],
             "generationConfig": {
                 "temperature": 0.3,
                 "responseMimeType": "application/json",
@@ -4485,6 +4331,73 @@ def _resolve_local_media_path(filename: str, subdirs: list[str]) -> str:
             return os.path.abspath(path)
     return ""
 
+def extract_speech_delay_seconds(prompt_text: str) -> float:
+    """อ่านเวลาหน่วงก่อนเริ่มพูด (วินาที) จากแท็ก [delay:Xs] หรือไทม์ไลน์ใน Video Prompt"""
+    if not prompt_text:
+        return 0.0
+
+    # 1. ตรวจหาแท็กสั่งหน่วงเวลาโดยตรง เช่น [delay:2.5s] หรือ [silence:2.5]
+    direct_match = re.search(r'\[(?:delay|silence)\s*:\s*(\d+(?:\.\d+)?)\s*s?\]', prompt_text, re.IGNORECASE)
+    if direct_match:
+        return max(0.0, float(direct_match.group(1)))
+
+    # 2. ตรวจหาไทม์ไลน์ เช่น [0-2.5s] ... [2.5-7s] ที่ท่อนหลังมีคำสั่งพูดหรือ <audio1>
+    segments = list(re.finditer(
+        r'(\d+(?:\.\d+)?)\s*s?\s*[-–]\s*(\d+(?:\.\d+)?)\s*s?\s*:?\s*([^\n]+)',
+        prompt_text,
+        re.IGNORECASE
+    ))
+    speech_pattern = re.compile(r'(<audio1>|lip-?sync|speaks?\b|talking\b|dialogue|narration|voiceover)', re.IGNORECASE)
+
+    for seg in segments:
+        start_sec = float(seg.group(1))
+        desc = seg.group(3)
+        if start_sec > 0.0 and speech_pattern.search(desc):
+            return start_sec
+
+    # 3. ตรวจหารูปแบบ "at 2.5s ... speaks / <audio1>"
+    at_match = re.search(
+        r'(?:at|from|after)\s+(\d+(?:\.\d+)?)\s*s(?:econds?)?\b[^.\n]{0,80}?(?:<audio1>|lip-?sync|speaks?\b|talking\b)',
+        prompt_text,
+        re.IGNORECASE
+    )
+    if at_match:
+        return max(0.0, float(at_match.group(1)))
+
+    return 0.0
+
+
+def prepend_silence_to_wav(wav_path: str, delay_seconds: float) -> str:
+    """เติมความเงียบไว้ด้านหน้าไฟล์ .wav ตามจำนวนวินาทีที่ระบุ แล้วคืนค่าพาธไฟล์ใหม่"""
+    if not wav_path or not os.path.exists(wav_path) or delay_seconds <= 0.0:
+        return wav_path
+
+    try:
+        folder = os.path.dirname(wav_path)
+        base_name = os.path.basename(wav_path)
+        clean_base = re.sub(r'^padded_\d+p\d+s_', '', base_name)
+        tag = f"{delay_seconds:.2f}".replace('.', 'p')
+        out_path = os.path.join(folder, f"padded_{tag}s_{clean_base}")
+
+        with wave.open(wav_path, 'rb') as src:
+            params = src.getparams()
+            nchannels, sampwidth, framerate = params.nchannels, params.sampwidth, params.framerate
+            frames = src.readframes(src.getnframes())
+
+        silence_frames_count = int(round(framerate * delay_seconds))
+        silence_bytes = b'\x00' * (silence_frames_count * nchannels * sampwidth)
+
+        with wave.open(out_path, 'wb') as dst:
+            dst.setparams(params)
+            dst.writeframes(silence_bytes + frames)
+
+        print(f"[Audio Padding] Prepended {delay_seconds:.2f}s silence -> {out_path}")
+        return out_path
+    except Exception as e:
+        print(f"[Audio Padding Warning] Failed to prepend silence: {e}")
+        return wav_path
+
+
 def build_tela_render_command(
     start_img_path: str,
     output_mp4_path: str,
@@ -4560,6 +4473,10 @@ def build_tela_render_command(
         if r_path and os.path.exists(r_path):
             cmd.extend(["--ref", r_path])
 
+    delay_sec = extract_speech_delay_seconds(prompt_text)
+    if delay_sec > 0.0 and audio_path and audio_path.lower().endswith(".wav"):
+        audio_path = prepend_silence_to_wav(audio_path, delay_sec)
+
     if audio_path and os.path.exists(audio_path):
         cmd.extend(["--audio", audio_path])
 
@@ -4604,6 +4521,58 @@ async def api_cancel_scene_video_tela(request):
         return web.json_response({"status": "success", "killed": killed})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
+ACTIVE_TELA_PROGRESS = {}  # เก็บสถานะ Step ล่าสุดของแต่ละซีน {scene_index: {"stage": "...", "percent": 0}}
+
+@PromptServer.instance.routes.get("/director_api/get_tela_progress")
+async def api_get_tela_progress(request):
+    try:
+        scene_index = int(request.query.get("scene_index", -1))
+        info = ACTIVE_TELA_PROGRESS.get(scene_index) or {"stage": "", "percent": 0, "active": False}
+        return web.json_response({"status": "success", **info})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+def _parse_tela_log_line(raw_line: str) -> tuple[str, int | None]:
+    """แปลงข้อความ Log จาก tela.exe เป็นป้ายสถานะสั้นๆ และเปอร์เซ็นต์ (ถ้ามี)"""
+    import re
+    clean = re.sub(r"\x1b\[[0-9;]*[mK]", "", raw_line).strip()
+    if not clean:
+        return "", None
+
+    low = clean.lower()
+
+    # 1. จับ Step เช่น "Step 1/4", "step 2 of 4", "[2/4]"
+    m_step = re.search(r"(?:step\s*)?(\d+)\s*(?:/|of)\s*(\d+)", low)
+    if m_step and ("step" in low or "euler" in low or "denois" in low or "sampl" in low or "%" in low):
+        cur_s, tot_s = int(m_step.group(1)), max(1, int(m_step.group(2)))
+        if cur_s <= tot_s and tot_s <= 100:
+            pct = min(85, int(round((cur_s / tot_s) * 80)))
+            return f"Step {cur_s}/{tot_s}", pct
+
+    # 2. จับเปอร์เซ็นต์ตรงๆ เช่น "45%"
+    m_pct = re.search(r"(\d{1,3})\s*%", clean)
+    if m_pct:
+        pct_val = min(99, int(m_pct.group(1)))
+        if "upscal" in low or "relayvsr" in low:
+            return f"Upscale {pct_val}%", pct_val
+        if "vae" in low or "decod" in low:
+            return f"VAE Decode {pct_val}%", pct_val
+        return f"กำลังเรนเดอร์ {pct_val}%", pct_val
+
+    # 3. จับขั้นตอนหลักของ Tela
+    if "relayvsr" in low or "upscal" in low:
+        return "Upscaling (RelayVSR)...", 88
+    if "vae" in low or "decod" in low:
+        return "VAE Decoding...", 82
+    if "text" in low and ("encod" in low or "load" in low):
+        return "Encoding Prompt...", 10
+    if "load" in low or "checkpoint" in low or "lora" in low or "quant" in low:
+        return "โหลดโมเดลเข้า GPU...", 5
+    if "encod" in low and ("mp4" in low or "video" in low or "mux" in low or "sav" in low):
+        return "บันทึกไฟล์ MP4...", 95
+
+    return "", None
+
 
 @PromptServer.instance.routes.post("/director_api/generate_scene_video_tela")
 async def api_generate_scene_video_tela(request):
@@ -4703,6 +4672,9 @@ async def api_generate_scene_video_tela(request):
             char_tag="<Picture 3>" if prod_img_path else "<Picture 2>",
         )
 
+        # ต่อท้ายข้อความตามโหมดเสียงพูด (character / narrator / none) และเติมคำสำคัญใน negative_prompt
+        final_vid_prompt, neg_prompt = apply_voice_mode_prompt_suffixes(final_vid_prompt, neg_prompt, voice_mode)
+
         megapixels = float(data.get("megapixels") or 0.0)
         if data.get("width") and data.get("height"):
             target_w = int(data["width"])
@@ -4757,23 +4729,54 @@ async def api_generate_scene_video_tela(request):
 
         print("[Tela CLI Running]:", subprocess.list2cmdline(cmd))
 
+        ACTIVE_TELA_PROGRESS[scene_index] = {"stage": "เริ่มต้น Tela CLI...", "percent": 2, "active": True}
+
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
         )
         ACTIVE_TELA_PROCS[scene_index] = proc
+
+        collected_logs = []
         try:
-            stdout_bytes, stderr_bytes = await proc.communicate()
+            buf = b""
+            while True:
+                chunk = await proc.stdout.read(256)
+                if not chunk:
+                    break
+                buf += chunk
+                # แยกทั้ง \n และ \r เพื่อให้จับ Progress Bar ที่วิ่งทับบรรทัดเดิมได้ทันที
+                while b"\n" in buf or b"\r" in buf:
+                    idx_n = buf.find(b"\n")
+                    idx_r = buf.find(b"\r")
+                    split_indices = [i for i in (idx_n, idx_r) if i != -1]
+                    cut = min(split_indices)
+                    line_bytes = buf[:cut]
+                    buf = buf[cut + 1:]
+
+                    line_str = line_bytes.decode("utf-8", errors="replace").strip()
+                    if line_str:
+                        collected_logs.append(line_str)
+                        stage_txt, pct_val = _parse_tela_log_line(line_str)
+                        if stage_txt:
+                            cur_info = ACTIVE_TELA_PROGRESS.get(scene_index) or {"stage": "", "percent": 0, "active": True}
+                            cur_info["stage"] = stage_txt
+                            if pct_val is not None:
+                                cur_info["percent"] = pct_val
+                            cur_info["active"] = True
+                            ACTIVE_TELA_PROGRESS[scene_index] = cur_info
+
+            await proc.wait()
         finally:
             if ACTIVE_TELA_PROCS.get(scene_index) is proc:
                 ACTIVE_TELA_PROCS.pop(scene_index, None)
-
+            ACTIVE_TELA_PROGRESS.pop(scene_index, None)
 
         if proc.returncode != 0 or not os.path.exists(dst_vid_path):
-            err_log = (stderr_bytes or stdout_bytes or b"").decode("utf-8", errors="replace")[-1500:]
-            print("[Tela CLI Error]:", err_log)
+            err_log = "\n".join(collected_logs)[-1500:]
             return web.json_response({"error": f"Tela CLI ล้มเหลว (code {proc.returncode}): {err_log}"}, status=500)
+
 
         if use_audio_ref and audio_path and os.path.exists(audio_path):
             ffmpeg_exe = shutil.which("ffmpeg")
@@ -4979,6 +4982,52 @@ async def api_clear_vram(request):
         return web.json_response({
             "status": "success",
             "vram_info": vram_info
+        })
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+@PromptServer.instance.routes.post("/director_api/upload_scene_audio")
+async def api_upload_scene_audio(request):
+    try:
+        reader = await request.multipart()
+        saved_name = ""
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.filename:
+                ext = os.path.splitext(part.filename)[1].lower() or ".wav"
+                saved_name = f"merged_vo_{uuid.uuid4().hex[:8]}{ext}"
+                
+                # 1. บันทึกลงโฟลเดอร์ uploads/scene_voices
+                save_dir = os.path.join(UPLOADS_DIR, "scene_voices")
+                os.makedirs(save_dir, exist_ok=True)
+                dst_path = os.path.join(save_dir, saved_name)
+                
+                with open(dst_path, "wb") as f:
+                    while True:
+                        chunk = await part.read_chunk()
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                
+                # 2. คัดลอกไปไว้ในโฟลเดอร์ input ของ ComfyUI ด้วย (เผื่อใช้กับโหนดเสียง)
+                try:
+                    import shutil
+                    import folder_paths
+                    comfy_in = folder_paths.get_input_directory()
+                    shutil.copy2(dst_path, os.path.join(comfy_in, saved_name))
+                except Exception:
+                    pass
+                break
+
+        if not saved_name:
+            return web.json_response({"error": "ไม่พบไฟล์เสียงที่อัปโหลด"}, status=400)
+
+        return web.json_response({
+            "status": "success",
+            "name": saved_name,
+            "filename": saved_name,
+            "audio_url": f"/studio/uploads/scene_voices/{saved_name}"
         })
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
