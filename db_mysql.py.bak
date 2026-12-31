@@ -563,6 +563,9 @@ async def api_build_timeline_video_prompt(request):
         total_duration = data.get("total_duration", 3)
         voice_mode = str(data.get("voice_mode", "none")).strip()
         model_name = str(data.get("model_name", "gemini-3.5-flash-lite")).strip()
+        voice_pct = int(data.get("voice_mix_percent") if data.get("voice_mix_percent") is not None else (0 if voice_mode == "none" else 70))
+        voice_pct = max(0, min(100, voice_pct))
+        effect_pct = 100 - voice_pct
 
         timeline_lines = "\n".join(
             f"- {str(t.get('time', '')).strip()}: {str(t.get('action', '')).strip()}"
@@ -571,32 +574,65 @@ async def api_build_timeline_video_prompt(request):
         )
 
         if voice_mode == "character":
+            ref_mapping_block = (
+                "[Ref Mapping]\n"
+                "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
+                "- Audio Ref 1: On-screen character dialogue (accurate lip-sync).\n"
+            )
             voice_rule = (
-                "- CRITICAL: The main character speaks and lip-syncs accurately to <audio1> while performing the actions. "
-                "Do NOT include closed mouth or off-screen narrator.\n"
+                "- CRITICAL: The main character speaks and accurately lip-syncs to the dialogue in Audio Ref 1 while performing the actions. "
+                "Do NOT include closed mouth or off-screen narrator wording.\n"
+            )
+            soundscape_rule = (
+                f"Spoken Thai dialogue from the character in Audio Ref 1 at {voice_pct}% foreground volume, "
+                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield)."
             )
         elif voice_mode == "narrator":
+            ref_mapping_block = (
+                "[Ref Mapping]\n"
+                "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
+                "- Audio Ref 1: Off-screen narrator voiceover (non-diegetic narration, zero lip-sync to on-screen characters).\n"
+            )
             voice_rule = (
-                "- CRITICAL: <audio1> is strictly an off-screen voiceover narration. "
+                "- CRITICAL: Audio Ref 1 is strictly an off-screen voiceover narration. "
                 "Characters MUST keep their mouths tightly closed with zero lip movement.\n"
             )
+            soundscape_rule = (
+                f"Off-screen Thai voiceover narration from Audio Ref 1 at {voice_pct}% foreground volume, "
+                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield)."
+            )
         else:
+            ref_mapping_block = (
+                "[Ref Mapping]\n"
+                "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
+            )
             voice_rule = (
-                "- CRITICAL: Silent scene with no dialogue and no <audio1>. "
-                "Characters MUST keep their mouths closed.\n"
+                "- CRITICAL: Silent scene with no Audio Ref 1. "
+                "The character maintains a quiet, focused facial expression with steady breathing and natural physical movement.\n"
+            )
+            soundscape_rule = (
+                "Purely environmental ambient soundscape at 100% volume featuring soft car engine hum and gentle wind rushing against the windshield, "
+                "with no human vocalization."
             )
 
         sys_instruction = (
             "You are an expert AI video generation prompt director (MiniMax / Hunyuan / Wan).\n"
             "Your task is to compare the Base Video Prompt with the Edited Timeline Breakdown, "
-            "and rewrite the final video prompt in natural, vivid ENGLISH.\n"
+            "and rewrite the final video prompt in natural, vivid ENGLISH using EXACTLY 4 blocks in this exact order:\n"
+            f"{ref_mapping_block}\n"
+            "[integrated_multimodal_description]\n"
+            "Describe the scene and characters from <Picture 1> with exact timestamp brackets in chronological order until the end of the scene, "
+            "like: [0-1.5s] ..., [1.5-2.5s] ..., [2.5-3s] ...\n"
+            f"{voice_rule}"
+            "[overall_soundscape]\n"
+            f"{soundscape_rule}\n"
+            "[non_diegetic_music]\n"
+            "N/A.\n"
             "Rules:\n"
             "1. STRICTLY prioritize the sequence of events, actions, and exact timestamps from the Edited Timeline Breakdown.\n"
             "2. Preserve visual style, camera lens, lighting, environment, and character details from the Base Video Prompt where they do not conflict with the timeline.\n"
-            "3. Format the output clearly with exact timestamp brackets in chronological order until the end of the scene, "
-            "like: [0-1.5s] ..., [1.5-2.5s] ..., [2.5-3s] ...\n"
-            f"{voice_rule}"
-            "4. Output ONLY the final English prompt text. Do not include markdown, explanations, or Thai text."
+            "3. Output ONLY the final English prompt text with the 4 blocks above. Do not include markdown, explanations, or Thai text.\n"
+            "4. Write the entire output strictly in English. NEVER output any Thai characters."
         )
 
         user_prompt = (
@@ -616,6 +652,11 @@ async def api_build_timeline_video_prompt(request):
         )
 
         english_prompt = str(response.text or "").strip()
+
+        # ด่านล้างตัวอักษรภาษาไทยออกจาก prompt ก่อนส่งกลับให้ frontend
+        import re as _re_tl
+        english_prompt = _re_tl.sub(r"\([^)]*[\u0E00-\u0E7F]+[^)]*\)", "(soft ambient environmental sound effects)", english_prompt)
+        english_prompt = _re_tl.sub(r"[\u0E00-\u0E7F]+", "", english_prompt).strip()
 
         return web.json_response({
             "status": "success",
@@ -2089,8 +2130,16 @@ VOICE_MODE_PROMPT_SUFFIXES = {
 VOICE_MODE_NEGATIVE_KEYWORDS = {
     "character": "closed mouth, silent, frozen face, static lips",
     "narrator": "talking, speaking, open mouth, moving lips, lip-sync, singing, dialogue",
-    "none": "talking, speaking, open mouth, moving lips, speech, voiceover",
+    "none": "talking, speaking, open mouth, moving lips, lip-sync, speech, Chinese speech, Mandarin, voice, vocalization, singing, dialogue, narration",
 }
+
+# คำที่ต้องล้างออกจาก negative_prompt เดิมก่อนเสมอ แล้วค่อยเติมคำตามโหมด
+VOICE_MODE_NEG_STRIP_WORDS = [
+    "talking", "speaking", "open mouth", "moving lips", "lip-sync",
+    "speech", "chinese speech", "mandarin", "voice", "vocalization",
+    "singing", "dialogue", "narration",
+    "closed mouth", "silent", "frozen face", "static lips",
+]
 
 
 def strip_old_voice_mode_blocks(prompt_text: str) -> str:
@@ -2103,15 +2152,24 @@ def strip_old_voice_mode_blocks(prompt_text: str) -> str:
 
 
 def apply_voice_mode_prompt_suffixes(prompt_text: str, neg_prompt_text: str, voice_mode: str) -> tuple[str, str]:
-    """ต่อท้าย video_prompt ด้วยข้อความตามโหมดเสียงพูด และเพิ่มคำสำคัญใน negative_prompt (ถ้ายังไม่มี)"""
+    """ล้างคำใน negative_prompt ตามโหมดเสียงพูด แล้วเติมเฉพาะคำที่ตรงกับโหมด
+    (ไม่ต่อท้าย video_prompt ด้วยบล็อก [Lip-Sync Instruction] / [Off-Screen Narration] / [Silent Action Scene] อีกแล้ว
+     เพราะเนื้อหาในพรอมต์หลักมีคำสั่งตามโหมดอยู่แล้ว การต่อท้ายซ้ำทำให้พรอมต์ยาวเกินและซ้ำซ้อน)"""
+    import re
     mode = (voice_mode or "none").strip().lower()
-    suffix = VOICE_MODE_PROMPT_SUFFIXES.get(mode, "")
     neg_kw = VOICE_MODE_NEGATIVE_KEYWORDS.get(mode, "")
+    # ล้างบล็อกลบเก่าออกจาก video_prompt (ถ้ายังหลงเหลืออยู่จากพรอมต์เดิม)
     cleaned = strip_old_voice_mode_blocks(prompt_text)
-    if suffix:
-        cleaned = (cleaned + "\n\n" + suffix).strip()
+    # ขั้นแรก: ล้างคำกลุ่มนี้ทั้งหมดออกจาก negative_prompt เดิมก่อนเสมอ
     neg = (neg_prompt_text or "").strip()
-    if neg_kw and neg_kw not in neg:
+    for w in VOICE_MODE_NEG_STRIP_WORDS:
+        neg = re.sub(r"\b" + re.escape(w) + r"\b", "", neg, flags=re.IGNORECASE)
+    # จัดการเครื่องหมายจุลภาคและช่องว่างที่ค้างไว้หลังลบคำออก
+    neg = re.sub(r"\s*,\s*,\s*", ", ", neg)
+    neg = re.sub(r"^\s*,\s*|\s*,\s*$", "", neg)
+    neg = re.sub(r"\s+", " ", neg).strip()
+    # ขั้นที่สอง: เติมเฉพาะคำที่ตรงกับโหมดที่เลือก
+    if neg_kw:
         neg = (neg + ", " + neg_kw).strip(", ") if neg else neg_kw
     return cleaned, neg
 
@@ -3208,6 +3266,43 @@ async def api_generate_scene_voice(request):
         except Exception as copy_err:
             print("[Copy Voice to 8188 Input Warning]:", copy_err)
 
+        if ghost_echo and os.path.exists(saved_path):
+            try:
+                import shutil
+                import sys
+                ffmpeg_bin = shutil.which("ffmpeg")
+                if not ffmpeg_bin:
+                    # ค้นหา ffmpeg.exe ในโฟลเดอร์ข้างเคียงของ Python / ComfyUI Portable
+                    py_dir = os.path.dirname(sys.executable)
+                    for cand in (
+                        os.path.join(py_dir, "ffmpeg.exe"),
+                        os.path.join(py_dir, "Scripts", "ffmpeg.exe"),
+                        os.path.join(os.path.dirname(py_dir), "ffmpeg.exe"),
+                        r"C:\ffmpeg\bin\ffmpeg.exe",
+                    ):
+                        if os.path.exists(cand):
+                            ffmpeg_bin = cand
+                            break
+
+                if not ffmpeg_bin:
+                    print("[Ghost Echo Warning]: ไม่พบ ffmpeg.exe ในเครื่อง!")
+                else:
+                    tmp_echo = saved_path + ".echo.wav"
+                    # เติมความเงียบท้ายคลิป 1.2 วินาทีก่อนใส่ Echo เพื่อไม่ให้หางเสียงก้องโดนตัดขาดตอนจบประโยค
+                    af_filter = "apad=pad_dur=0.8,aecho=0.85:0.85:160|320:0.35|0.18"
+                    res_ff = subprocess.run(
+                        [ffmpeg_bin, "-y", "-i", saved_path, "-af", af_filter, tmp_echo],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if res_ff.returncode == 0 and os.path.exists(tmp_echo):
+                        os.replace(tmp_echo, saved_path)
+                        print("[Ghost Echo] ใส่เอฟเฟกต์เสียงก้องสำเร็จ:", saved_path)
+                    else:
+                        print("[Ghost Echo FFmpeg Error]:", res_ff.stderr[:300])
+            except Exception as echo_err:
+                print("[Ghost Echo Exception]:", echo_err)
+
         return web.json_response({
             "status": "success",
             "filename": saved_name,
@@ -3892,6 +3987,9 @@ async def api_rewrite_video_prompt_no_speech(request):
         orig_prompt = (data.get("prompt") or "").strip()
         voice_mode = (data.get("voice_mode") or "character").strip().lower()
         dialogue_text = (data.get("dialogue_text") or "").strip()
+        voice_pct = int(data.get("voice_mix_percent") if data.get("voice_mix_percent") is not None else (0 if voice_mode == "none" else 70))
+        voice_pct = max(0, min(100, voice_pct))
+        effect_pct = 100 - voice_pct
 
         if not orig_prompt:
             return web.json_response({"error": "ไม่มีข้อความพรอมต์ต้นฉบับ"}, status=400)
@@ -3918,32 +4016,62 @@ async def api_rewrite_video_prompt_no_speech(request):
 
         if voice_mode == "character":
             sys_instruction = (
-                "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
-                "the main character speaks their dialogue and lip-syncs accurately to <audio1> throughout the entire shot. "
-                "Remove ALL closed-mouth / off-screen narrator wording such as 'keeps his mouth firmly closed', "
-                "'zero lip movement', 'without speaking', or 'off-screen narrator'. "
-                "End the prompt with this exact sentence: "
-                "'Ai Phaen speaks clearly, lip-syncing accurately to <audio1> throughout the entire shot with natural mouth movements and expressive facial gestures.' "
-                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt into EXACTLY 4 blocks, "
+                "in this exact order and with these exact block headers:\n"
+                "[Ref Mapping]\n"
+                "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
+                "- Audio Ref 1: On-screen character dialogue (accurate lip-sync).\n\n"
+                "[integrated_multimodal_description]\n"
+                "Describe the scene and characters from <Picture 1>, clearly stating that the main character speaks and "
+                "accurately lip-syncs to the dialogue in Audio Ref 1 with natural mouth movements and expressive facial gestures. "
+                "Do NOT use the words 'closed mouth', 'zero lip movement', 'without speaking', or 'off-screen narrator'.\n\n"
+                "[overall_soundscape]\n"
+                f"Spoken Thai dialogue from the character in Audio Ref 1 at {voice_pct}% foreground volume, "
+                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield).\n\n"
+                "[non_diegetic_music]\n"
+                "N/A.\n"
+                "Keep the exact same visual style, camera movement, lighting, and scene environment in the description block. "
+                "Write the entire output strictly in English. NEVER output any Thai characters. "
                 "Return ONLY a valid JSON object with a single key 'updated_prompt'."
             )
         elif voice_mode == "narrator":
             sys_instruction = (
-                "You are an expert AI video prompt editor. Rewrite the given video generation prompt so that "
-                "<audio1> serves strictly as an off-screen voiceover narration, and all characters visible in the frame "
-                "keep their mouths completely closed with zero lip movement, performing only silent physical actions "
-                "and subtle facial expressions. Remove any character dialogue or lip-sync descriptions. "
-                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt into EXACTLY 4 blocks, "
+                "in this exact order and with these exact block headers:\n"
+                "[Ref Mapping]\n"
+                "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
+                "- Audio Ref 1: Off-screen narrator voiceover (non-diegetic narration, zero lip-sync to on-screen characters).\n\n"
+                "[integrated_multimodal_description]\n"
+                "Start with 'An off-screen narrator delivers the voiceover from Audio Ref 1 throughout the scene.' "
+                "Then describe the characters from <Picture 1> and force closed mouths with this exact sentence: "
+                "'All characters visible in the frame keep their mouths completely closed with zero lip movement, "
+                "performing only silent physical actions and subtle facial expressions without speaking.'\n\n"
+                "[overall_soundscape]\n"
+                f"Off-screen Thai voiceover narration from Audio Ref 1 at {voice_pct}% foreground volume, "
+                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield).\n\n"
+                "[non_diegetic_music]\n"
+                "N/A.\n"
+                "Keep the exact same visual style, camera movement, lighting, and scene environment in the description block. "
+                "Write the entire output strictly in English. NEVER output any Thai characters. "
                 "Return ONLY a valid JSON object with a single key 'updated_prompt'."
             )
         else:
             sys_instruction = (
-                "You are an expert AI video prompt editor. Rewrite the given video generation prompt as a "
-                "purely silent visual action scene with zero spoken dialogue and zero voiceover. "
-                "Remove all references to <audio1>, spoken dialogue, and lip movements. "
-                "All characters keep their mouths firmly closed with zero lip movement throughout the entire shot, "
-                "performing only silent physical actions and subtle facial expressions. "
-                "Keep the exact same visual style, camera movement, lighting, and scene environment. "
+                "You are an expert AI video prompt editor. Rewrite the given video generation prompt into EXACTLY 4 blocks, "
+                "in this exact order and with these exact block headers:\n"
+                "[Ref Mapping]\n"
+                "- Image Ref 1: Scene keyframe in <Picture 1>.\n\n"
+                "[integrated_multimodal_description]\n"
+                "Describe the characters from <Picture 1> performing their physical actions, including this exact sentence: "
+                "'The character maintains a quiet, focused facial expression with steady breathing and natural physical movement.' "
+                "Do NOT mention Audio Ref 1, voiceover, dialogue, or narration anywhere in this block.\n\n"
+                "[overall_soundscape]\n"
+                "Purely environmental ambient soundscape at 100% volume featuring soft car engine hum and gentle wind rushing against the windshield, "
+                "with no human vocalization. Do NOT mention Audio Ref 1, voiceover, dialogue, or narration in this block.\n\n"
+                "[non_diegetic_music]\n"
+                "N/A.\n"
+                "Keep the exact same visual style, camera movement, lighting, and scene environment in the description block. "
+                "Write the entire output strictly in English. NEVER output any Thai characters. "
                 "Return ONLY a valid JSON object with a single key 'updated_prompt'."
             )
 
@@ -3979,6 +4107,33 @@ async def api_rewrite_video_prompt_no_speech(request):
             raw_text = resp_json["candidates"][0]["content"]["parts"][0]["text"]
             parsed_out = json.loads(raw_text)
             updated_prompt = parsed_out.get("updated_prompt", orig_prompt)
+
+        # เมื่อเป็นโหมด character (ตัวละครพูดลิปซิงค์) ให้ลบเศษคำว่า voiceover / narration ออกด้วย
+        # เพื่อไม่ให้เหลือคำว่า "Thai male voiceover" หรือ "Clear voiceover narration" ติดอยู่ในพรอมต์
+        if voice_mode == "character":
+            import re as _re
+            updated_prompt = _re.sub(r"\bvoiceover\b", "", updated_prompt, flags=_re.IGNORECASE)
+            updated_prompt = _re.sub(r"\bnarration\b", "", updated_prompt, flags=_re.IGNORECASE)
+            updated_prompt = _re.sub(r"\s+", " ", updated_prompt).strip()
+
+        # บังคับให้ผลลัพธ์มีครบ 4 บล็อกตามเทมเพลตเสมอ ([Ref Mapping] / [integrated_multimodal_description] /
+        # [overall_soundscape] / [non_diegetic_music]) หาก Gemini ตอบขาดบล็อกใดไป ให้เติมบล็อกนั้นต่อท้ายให้ครบ
+        import re as _re2
+        required_blocks = ["[Ref Mapping]", "[integrated_multimodal_description]", "[overall_soundscape]", "[non_diegetic_music]"]
+        missing_blocks = [b for b in required_blocks if b not in updated_prompt]
+        if missing_blocks:
+            if "[Ref Mapping]" not in updated_prompt:
+                ref_line = "- Audio Ref 1: On-screen character dialogue (accurate lip-sync)." if voice_mode == "character" else (
+                    "- Audio Ref 1: Off-screen narrator voiceover (non-diegetic narration, zero lip-sync to on-screen characters)." if voice_mode == "narrator" else ""
+                )
+                updated_prompt = "[Ref Mapping]\n- Image Ref 1: Scene keyframe in <Picture 1>." + (("\n" + ref_line) if ref_line else "") + "\n\n" + updated_prompt
+            if "[integrated_multimodal_description]" not in updated_prompt:
+                updated_prompt += "\n\n[integrated_multimodal_description]\n" + updated_prompt
+            if "[overall_soundscape]" not in updated_prompt:
+                updated_prompt += "\n\n[overall_soundscape]\nAmbient scene sounds only."
+            if "[non_diegetic_music]" not in updated_prompt:
+                updated_prompt += "\n\n[non_diegetic_music]\nN/A."
+            updated_prompt = _re2.sub(r"\n{3,}", "\n\n", updated_prompt).strip()
 
         return web.json_response({"status": "success", "updated_prompt": updated_prompt})
     except Exception as e:
@@ -4650,7 +4805,9 @@ async def api_generate_scene_video_tela(request):
         last_image_filename = (data.get("last_image_filename") or "").strip()
         last_img_path = _resolve_local_media_path(last_image_filename, ["scenes", "characters", "products"]) if last_image_filename else ""
 
-        use_audio_ref = bool(voice_mode == "character" and audio_path and speech_text)
+        # โหมดไม่มีเสียงพูด (voice_mode == "none") ให้ข้ามการใส่ --audio ในคำสั่ง tela render ทันที
+        # (ส่งเฉพาะ --first-frame และ --ref ภาพ <Picture 1> เท่านั้น)
+        use_audio_ref = bool(voice_mode != "none" and audio_path and speech_text)
 
         ref_paths = []
         if prod_img_path:
@@ -4674,6 +4831,22 @@ async def api_generate_scene_video_tela(request):
 
         # ต่อท้ายข้อความตามโหมดเสียงพูด (character / narrator / none) และเติมคำสำคัญใน negative_prompt
         final_vid_prompt, neg_prompt = apply_voice_mode_prompt_suffixes(final_vid_prompt, neg_prompt, voice_mode)
+
+        # ด่านกรองฉุกเฉินสำหรับโหมดไม่มีเสียงพูด (voice_mode == "none"):
+        # ลบประโยค/บรรทัดใด ๆ ที่มีคำกระตุ้นเสียงพูด (mouth / lip / speak / talk / speech / dialogue / voice / vocal)
+        # ออกจาก prompt ก่อนประกอบคำสั่ง tela render เพื่อการันตีว่าไม่มีคำกระตุ้นเสียงพูดหลุดเข้าไปใน --prompt เลย
+        if voice_mode == "none":
+            import re as _re_none
+            final_vid_prompt = _re_none.sub(
+                r"[^.\n]*\b(mouth|lip|lips|speak|speaking|talk|talking|speech|dialogue|voice|voiceover|vocal)\b[^.\n]*[.]?",
+                "",
+                final_vid_prompt,
+                flags=_re_none.IGNORECASE,
+            )
+            final_vid_prompt = _re_none.sub(r"[ \t]{2,}", " ", final_vid_prompt)
+            final_vid_prompt = _re_none.sub(r"\n{3,}", "\n\n", final_vid_prompt).strip()
+            # ทำความสะอาดเครื่องหมายจุลภาคซ้อนกันใน neg_prompt
+            neg_prompt = ", ".join([x.strip() for x in neg_prompt.split(",") if x.strip()])
 
         megapixels = float(data.get("megapixels") or 0.0)
         if data.get("width") and data.get("height"):
