@@ -6,6 +6,10 @@ import shutil
 import subprocess
 import random
 import asyncio
+import time
+import socket
+import sys
+import base64
 import aiohttp
 import cv2
 import mysql.connector
@@ -577,29 +581,31 @@ async def api_build_timeline_video_prompt(request):
             ref_mapping_block = (
                 "[Ref Mapping]\n"
                 "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
-                "- Audio Ref 1: On-screen character dialogue (accurate lip-sync).\n"
+                "- Audio Ref 1: Lip-sync timing reference track.\n"
             )
             voice_rule = (
-                "- CRITICAL: The main character speaks and accurately lip-syncs to the dialogue in Audio Ref 1 while performing the actions. "
+                "- CRITICAL: The main character moves their lips and jaw naturally in exact lip-sync timing with Audio Ref 1, "
+                "displaying expressive facial gestures while performing the actions. "
                 "Do NOT include closed mouth or off-screen narrator wording.\n"
             )
             soundscape_rule = (
-                f"Spoken Thai dialogue from the character in Audio Ref 1 at {voice_pct}% foreground volume, "
-                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield)."
+                "Rich, clearly audible environmental sound effects and realistic foley matching the scene "
+                "(such as car engine rumble, road noise, or ambient atmosphere), with no overlapping synthesized speech."
             )
         elif voice_mode == "narrator":
             ref_mapping_block = (
                 "[Ref Mapping]\n"
                 "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
-                "- Audio Ref 1: Off-screen narrator voiceover (non-diegetic narration, zero lip-sync to on-screen characters).\n"
+                "- Audio Ref 1: Off-screen narrator voiceover timing reference (zero on-screen lip-sync).\n"
             )
             voice_rule = (
-                "- CRITICAL: Audio Ref 1 is strictly an off-screen voiceover narration. "
-                "Characters MUST keep their mouths tightly closed with zero lip movement.\n"
+                "- CRITICAL: Audio Ref 1 is strictly an off-screen narrator voiceover. "
+                "Characters visible in the frame keep their mouths completely closed with zero lip movement, "
+                "performing only silent physical actions and subtle facial expressions without speaking.\n"
             )
             soundscape_rule = (
-                f"Off-screen Thai voiceover narration from Audio Ref 1 at {voice_pct}% foreground volume, "
-                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield)."
+                "Rich, clearly audible environmental sound effects and realistic foley matching the scene, "
+                "with no synthesized speech."
             )
         else:
             ref_mapping_block = (
@@ -2556,7 +2562,7 @@ async def api_generate_scene_video(request):
                                                         "-shortest",
                                                         muxed_vid_path
                                                     ]
-                                                    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                                    await asyncio.to_thread(subprocess.run, cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                                                     if os.path.exists(muxed_vid_path):
                                                         os.replace(muxed_vid_path, dst_vid_path)
 
@@ -2706,7 +2712,7 @@ async def api_commit_frame_and_trim(request):
             trimmed_vid_name = f"trimmed_{uuid.uuid4().hex[:8]}.mp4"
             trimmed_path = os.path.join(vid_dir, trimmed_vid_name)
             cmd = [ffmpeg_exe, "-y", "-i", vid_path, "-t", f"{cut_sec:.3f}", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", trimmed_path]
-            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            await asyncio.to_thread(subprocess.run, cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not os.path.exists(trimmed_path):
                 trimmed_vid_name = video_filename
 
@@ -3290,7 +3296,8 @@ async def api_generate_scene_voice(request):
                     tmp_echo = saved_path + ".echo.wav"
                     # เติมความเงียบท้ายคลิป 1.2 วินาทีก่อนใส่ Echo เพื่อไม่ให้หางเสียงก้องโดนตัดขาดตอนจบประโยค
                     af_filter = "apad=pad_dur=0.8,aecho=0.85:0.85:160|320:0.35|0.18"
-                    res_ff = subprocess.run(
+                    res_ff = await asyncio.to_thread(
+                        subprocess.run,
                         [ffmpeg_bin, "-y", "-i", saved_path, "-af", af_filter, tmp_echo],
                         capture_output=True,
                         text=True,
@@ -3756,7 +3763,7 @@ async def api_ffmpeg_auto_merge_project(request):
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24",
                     "-c:a", "aac", "-b:a", "192k", norm_clip
                 ]
-            subprocess.run(cmd, check=True)
+            await asyncio.to_thread(subprocess.run, cmd, check=True)
             temp_clips.append(norm_clip)
 
         if not temp_clips:
@@ -3769,7 +3776,7 @@ async def api_ffmpeg_auto_merge_project(request):
 
         out_name = f"final_proj_{proj_id}_{uuid.uuid4().hex[:6]}.mp4"
         out_path = os.path.join(out_dir, out_name)
-        subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", out_path], check=True)
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", out_path], check=True)
 
         return web.json_response({"status": "success", "output_url": f"/studio/uploads/exports/{out_name}"})
     except Exception as e:
@@ -3802,7 +3809,7 @@ async def api_ffmpeg_manual_merge_clips(request):
                 "ffmpeg", "-y", "-ss", str(t_start), "-i", v_path, "-t", str(duration),
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "24", "-c:a", "aac", trim_clip
             ]
-            subprocess.run(cmd, check=True)
+            await asyncio.to_thread(subprocess.run, cmd, check=True)
             temp_clips.append(trim_clip)
 
         if not temp_clips:
@@ -3815,7 +3822,7 @@ async def api_ffmpeg_manual_merge_clips(request):
 
         out_name = f"manual_export_{uuid.uuid4().hex[:6]}.mp4"
         out_path = os.path.join(out_dir, out_name)
-        subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", out_path], check=True)
+        await asyncio.to_thread(subprocess.run, ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_txt, "-c", "copy", out_path], check=True)
 
         return web.json_response({"status": "success", "output_url": f"/studio/uploads/exports/{out_name}"})
     except Exception as e:
@@ -3980,170 +3987,288 @@ async def api_commit_quick_asset_to_db(request):
         return web.json_response({"error": str(e)}, status=500)
 import urllib.request
 
+def load_tela_skill_text() -> str:
+    """อ่านไฟล์ tela_video_gen_skill.md ในโฟลเดอร์เดียวกัน เพื่อแนบเป็น System Prompt ให้ Gemini API (คืนค่า '' หากไม่พบไฟล์)"""
+    try:
+        skill_path = os.path.join(os.path.dirname(__file__), "tela_video_gen_skill.md")
+        with open(skill_path, "r", encoding="utf-8") as f:
+            return f.read()
+    except Exception:
+        return ""
+
+@PromptServer.instance.routes.post("/director_api/audit_video_prompt")
+async def api_audit_video_prompt(request):
+    """ตรวจหาประโยคในพรอมต์ที่ขัดแย้งกับโหมดเสียงพูดปัจจุบัน เฉพาะในเขต [integrated_multimodal_description]"""
+    try:
+        data = await request.json()
+        raw_prompt = (data.get("prompt") or "").strip()
+        voice_mode = (data.get("voice_mode") or "character").strip().lower()
+        if voice_mode not in ("character", "narrator", "none"):
+            voice_mode = "character"
+
+        # ถอดเฉพาะเนื้อหาในบล็อก [integrated_multimodal_description] เท่านั้น
+        desc_match = re.search(
+            r'\[integrated_multimodal_description\]\s*(.*?)(?=\[overall_soundscape\]|\[non_diegetic_music\]|\[|$)',
+            raw_prompt, re.IGNORECASE | re.DOTALL
+        )
+        desc_body = desc_match.group(1).strip() if desc_match else raw_prompt
+
+        # กำหนดรายการคำที่ขัดแย้งของแต่ละโหมด
+        if voice_mode == "character":
+            conflict_patterns = [
+                r'\b(?:off-?screen\s+)?narrator\b',
+                r'\bvoiceover\b',
+                r'\bzero\s+on-?screen\s+lip-?sync\b',
+                r'\b(?:closed|shut)\s+mouth\b',
+                r'\bmouth\s+closed\b',
+                r'\bzero\s+lip\s+movements?\b',
+                r'\bwithout\s+speaking\b',
+                r'\bsilent(?:ly)?\b',
+            ]
+            reason_msg = "พบคำสั่งห้ามพูด/ปิดปาก หรือคำระบุผู้บรรยายนอกจอ ใน [integrated_multimodal_description]"
+        elif voice_mode == "narrator":
+            conflict_patterns = [
+                r'\bspeak(?:s|ing)?\b',
+                r'\btalk(?:s|ing)?\b',
+                r'\blip-?sync(?:ing)?\b',
+                r'\b(?:open|opening|moving|closing)\s+(?:and\s+closing\s+)?(?:his|her|their)?\s*mouth\b',
+                r'\bmoving\s+lips?\b',
+                r'\bdialogue\b',
+            ]
+            reason_msg = "พบคำสั่งให้ตัวละครในภาพพูดหรือขยับปาก ใน [integrated_multimodal_description]"
+        else:  # "none"
+            conflict_patterns = [
+                r'\bspeak(?:s|ing)?\b',
+                r'\btalk(?:s|ing)?\b',
+                r'\blip-?sync(?:ing)?\b',
+                r'\b(?:open|opening|moving|closing)\s+(?:and\s+closing\s+)?(?:his|her|their)?\s*mouth\b',
+                r'\bmouth\b',
+                r'\blips?\b',
+                r'\bvoice(?:over)?\b',
+                r'\bspeech\b',
+                r'\bdialogue\b',
+                r'\bnarrat(?:or|ion)\b',
+                r'\bAudio\s+Ref\s+1\b',
+            ]
+            reason_msg = "พบคำเกี่ยวกับเสียงพูดหรือการขยับริมฝีปาก ใน [integrated_multimodal_description]"
+
+        # ตรวจเฉพาะประโยคภายใน [integrated_multimodal_description] เท่านั้น
+        conflicting_sentences = []
+        for sent in re.split(r'(?<=[.!?])\s+', desc_body):
+            s_clean = sent.strip()
+            if not s_clean:
+                continue
+            if any(re.search(pat, s_clean, flags=re.IGNORECASE) for pat in conflict_patterns):
+                if s_clean not in conflicting_sentences:
+                    conflicting_sentences.append(s_clean)
+
+        # ตรวจตัวอักษรภาษาไทยที่อาจหลุดปนเข้ามาทั้งพรอมต์
+        if re.search(r'[\u0E00-\u0E7F]', raw_prompt):
+            conflicting_sentences.append("(พบตัวอักษรภาษาไทยปนอยู่ในพรอมต์ภาษาอังกฤษ)")
+            reason_msg = "พบตัวอักษรภาษาไทยปนอยู่ในพรอมต์ ซึ่งอาจทำให้ Tela CLI ประมวลผลผิดพลาด"
+
+        has_conflict = len(conflicting_sentences) > 0
+        return web.json_response({
+            "status": "ok",
+            "has_conflict": has_conflict,
+            "conflicting_sentences": conflicting_sentences,
+            "reason": reason_msg if has_conflict else "",
+        })
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+    """ตรวจหาประโยคในพรอมต์ที่ขัดแย้งกับโหมดเสียงพูดปัจจุบันด้วย Python Rule-Based (0.001 วินาที ไม่ใช้ VRAM)"""
+    try:
+        data = await request.json()
+        raw_prompt = (data.get("prompt") or "").strip()
+        voice_mode = (data.get("voice_mode") or "character").strip().lower()
+        if voice_mode not in ("character", "narrator", "none"):
+            voice_mode = "character"
+
+        # ถอดเฉพาะเนื้อหาในบล็อก [integrated_multimodal_description] และ [overall_soundscape]
+        desc_match = re.search(
+            r'\[integrated_multimodal_description\]\s*(.*?)(?=\[overall_soundscape\]|\[non_diegetic_music\]|\[|$)',
+            raw_prompt, re.IGNORECASE | re.DOTALL
+        )
+        desc_body = desc_match.group(1).strip() if desc_match else raw_prompt
+
+        sfx_match = re.search(
+            r'\[overall_soundscape\]\s*(.*?)(?=\[non_diegetic_music\]|\[|$)',
+            raw_prompt, re.IGNORECASE | re.DOTALL
+        )
+        sfx_body = sfx_match.group(1).strip() if sfx_match else ""
+
+        # กำหนดรายการคำที่ขัดแย้งของแต่ละโหมด
+        if voice_mode == "character":
+            conflict_patterns = [
+                r'\b(?:off-?screen\s+)?narrator\b',
+                r'\bvoiceover\b',
+                r'\bzero\s+on-?screen\s+lip-?sync\b',
+                r'\b(?:closed|shut)\s+mouth\b',
+                r'\bmouth\s+closed\b',
+                r'\bzero\s+lip\s+movements?\b',
+                r'\bwithout\s+speaking\b',
+                r'\bsilent(?:ly)?\b',
+            ]
+            reason_msg = "พบคำสั่งห้ามพูด/ปิดปาก หรือคำระบุผู้บรรยายนอกจอ ซึ่งขัดกับโหมดตัวละครพูด (Lip-sync)"
+        elif voice_mode == "narrator":
+            conflict_patterns = [
+                r'\bspeak(?:s|ing)?\b',
+                r'\btalk(?:s|ing)?\b',
+                r'\blip-?sync(?:ing)?\b',
+                r'\b(?:open|opening|moving|closing)\s+(?:and\s+closing\s+)?(?:his|her|their)?\s*mouth\b',
+                r'\bmoving\s+lips?\b',
+                r'\bdialogue\b',
+            ]
+            reason_msg = "พบคำสั่งให้ตัวละครในภาพพูดหรือขยับปาก ซึ่งขัดกับโหมดเสียงผู้บรรยาย (Narrator)"
+        else:  # "none"
+            conflict_patterns = [
+                r'\bspeak(?:s|ing)?\b',
+                r'\btalk(?:s|ing)?\b',
+                r'\blip-?sync(?:ing)?\b',
+                r'\b(?:open|opening|moving|closing)\s+(?:and\s+closing\s+)?(?:his|her|their)?\s*mouth\b',
+                r'\bmouth\b',
+                r'\blips?\b',
+                r'\bvoice(?:over)?\b',
+                r'\bspeech\b',
+                r'\bdialogue\b',
+                r'\bnarrat(?:or|ion)\b',
+                r'\bAudio\s+Ref\s+1\b',
+            ]
+            reason_msg = "พบคำเกี่ยวกับเสียงพูด การบรรยาย หรือการขยับริมฝีปาก ซึ่งขัดกับโหมดไม่มีเสียงพูด (Silent)"
+
+        combined_check_text = f"{desc_body}. {sfx_body}"
+        conflicting_sentences = []
+        for sent in re.split(r'(?<=[.!?])\s+', combined_check_text):
+            s_clean = sent.strip()
+            if not s_clean:
+                continue
+            if any(re.search(pat, s_clean, flags=re.IGNORECASE) for pat in conflict_patterns):
+                if s_clean not in conflicting_sentences:
+                    conflicting_sentences.append(s_clean)
+
+        # ตรวจตัวอักษรภาษาไทยที่อาจหลุดปนเข้ามา
+        if re.search(r'[\u0E00-\u0E7F]', raw_prompt):
+            conflicting_sentences.append("(พบตัวอักษรภาษาไทยปนอยู่ในพรอมต์ภาษาอังกฤษ)")
+            reason_msg = "พบตัวอักษรภาษาไทยปนอยู่ในพรอมต์ ซึ่งอาจทำให้ Tela CLI ประมวลผลผิดพลาด"
+
+        has_conflict = len(conflicting_sentences) > 0
+        return web.json_response({
+            "status": "ok",
+            "has_conflict": has_conflict,
+            "conflicting_sentences": conflicting_sentences,
+            "reason": reason_msg if has_conflict else "",
+        })
+    except Exception as e:
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
+
+
 @PromptServer.instance.routes.post("/director_api/rewrite_video_prompt_no_speech")
 async def api_rewrite_video_prompt_no_speech(request):
     try:
         data = await request.json()
-        orig_prompt = (data.get("prompt") or "").strip()
+        raw_prompt = (data.get("prompt") or "").strip()
         voice_mode = (data.get("voice_mode") or "character").strip().lower()
         dialogue_text = (data.get("dialogue_text") or "").strip()
-        voice_pct = int(data.get("voice_mix_percent") if data.get("voice_mix_percent") is not None else (0 if voice_mode == "none" else 70))
-        voice_pct = max(0, min(100, voice_pct))
-        effect_pct = 100 - voice_pct
 
-        if not orig_prompt:
-            return web.json_response({"error": "ไม่มีข้อความพรอมต์ต้นฉบับ"}, status=400)
+        if not raw_prompt:
+            return web.json_response({"status": "error", "error": "ไม่มีข้อความพรอมต์ต้นฉบับ"}, status=400)
 
-        # ดึง Gemini API Key จากไฟล์ gemini_keys.json ของโปรเจกต์ หรือ Env
-        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-        if not api_key:
-            base_dir = os.path.dirname(os.path.abspath(__file__))
-            key_file = os.path.join(base_dir, "gemini_keys.json")
-            if os.path.exists(key_file):
-                with open(key_file, "r", encoding="utf-8") as kf:
-                    kdata = json.load(kf)
-                    if isinstance(kdata, list) and len(kdata) > 0:
-                        api_key = kdata[0].get("key") or kdata[0].get("api_key") or (kdata[0] if isinstance(kdata[0], str) else "")
-                    elif isinstance(kdata, dict):
-                        keys_arr = kdata.get("keys") or kdata.get("api_keys") or []
-                        if keys_arr:
-                            api_key = keys_arr[0].get("key") if isinstance(keys_arr[0], dict) else keys_arr[0]
-                        else:
-                            api_key = kdata.get("api_key") or kdata.get("key") or ""
+        # อ่านกติกาจากไฟล์ tela_video_gen_skill.md (ถ้ามี)
+        skill_path = os.path.join(os.path.dirname(__file__), "tela_video_gen_skill.md")
+        skill_rules = ""
+        if os.path.exists(skill_path):
+            try:
+                with open(skill_path, "r", encoding="utf-8") as sf:
+                    skill_rules = sf.read().strip()
+            except Exception:
+                skill_rules = ""
 
-        if not api_key:
-            return web.json_response({"error": "ไม่พบ Gemini API Key ในระบบ"}, status=500)
-
+        # กำหนดโครงสร้าง [Ref Mapping] และกติกาเฉพาะของแต่ละโหมด
         if voice_mode == "character":
-            sys_instruction = (
-                "You are an expert AI video prompt editor. Rewrite the given video generation prompt into EXACTLY 4 blocks, "
-                "in this exact order and with these exact block headers:\n"
-                "[Ref Mapping]\n"
+            target_ref_mapping = (
                 "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
-                "- Audio Ref 1: On-screen character dialogue (accurate lip-sync).\n\n"
-                "[integrated_multimodal_description]\n"
-                "Describe the scene and characters from <Picture 1>, clearly stating that the main character speaks and "
-                "accurately lip-syncs to the dialogue in Audio Ref 1 with natural mouth movements and expressive facial gestures. "
-                "Do NOT use the words 'closed mouth', 'zero lip movement', 'without speaking', or 'off-screen narrator'.\n\n"
-                "[overall_soundscape]\n"
-                f"Spoken Thai dialogue from the character in Audio Ref 1 at {voice_pct}% foreground volume, "
-                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield).\n\n"
-                "[non_diegetic_music]\n"
-                "N/A.\n"
-                "Keep the exact same visual style, camera movement, lighting, and scene environment in the description block. "
-                "Write the entire output strictly in English. NEVER output any Thai characters. "
-                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+                "- Audio Ref 1: Lip-sync timing reference track."
+            )
+            mode_instruction = (
+                "TARGET MODE: CHARACTER LIP-SYNC ('character').\n"
+                "- The on-screen main character MUST speak and move their lips and jaw naturally in exact lip-sync timing with Audio Ref 1.\n"
+                "- Remove ALL contradictory silent/narrator phrases (e.g., 'off-screen narrator', 'voiceover', 'zero on-screen lip-sync', 'closed mouth', 'mouth closed', 'shut mouth', 'without speaking', 'silent').\n"
+                "- Preserve ALL camera framing, lighting, character appearance, physical gestures, and background details from the original prompt.\n"
+                "- In [overall_soundscape], describe purely environmental ambient sounds and object foley matching the scene (do NOT include the word 'speech' or 'narrator')."
             )
         elif voice_mode == "narrator":
-            sys_instruction = (
-                "You are an expert AI video prompt editor. Rewrite the given video generation prompt into EXACTLY 4 blocks, "
-                "in this exact order and with these exact block headers:\n"
-                "[Ref Mapping]\n"
+            target_ref_mapping = (
                 "- Image Ref 1: Scene keyframe in <Picture 1>.\n"
-                "- Audio Ref 1: Off-screen narrator voiceover (non-diegetic narration, zero lip-sync to on-screen characters).\n\n"
-                "[integrated_multimodal_description]\n"
-                "Start with 'An off-screen narrator delivers the voiceover from Audio Ref 1 throughout the scene.' "
-                "Then describe the characters from <Picture 1> and force closed mouths with this exact sentence: "
-                "'All characters visible in the frame keep their mouths completely closed with zero lip movement, "
-                "performing only silent physical actions and subtle facial expressions without speaking.'\n\n"
-                "[overall_soundscape]\n"
-                f"Off-screen Thai voiceover narration from Audio Ref 1 at {voice_pct}% foreground volume, "
-                f"mixed with ambient background sound effects at {effect_pct}% volume (soft car engine hum and gentle wind rushing against the windshield).\n\n"
-                "[non_diegetic_music]\n"
-                "N/A.\n"
-                "Keep the exact same visual style, camera movement, lighting, and scene environment in the description block. "
-                "Write the entire output strictly in English. NEVER output any Thai characters. "
-                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+                "- Audio Ref 1: Off-screen narrator voiceover timing reference (zero on-screen lip-sync)."
+            )
+            mode_instruction = (
+                "TARGET MODE: OFF-SCREEN NARRATOR ('narrator').\n"
+                "- An off-screen narrator speaks the voiceover while the on-screen character stays completely silent without moving their lips.\n"
+                "- Remove ALL on-screen speaking, talking, dialogue, lip-sync, and mouth/lip movement descriptions from [integrated_multimodal_description], replacing them with natural silent facial expressions and physical actions matching the scene mood.\n"
+                "- Do NOT use negative phrasing with banned nouns (avoid writing 'without speaking', 'no talking', or 'with no synthesized speech').\n"
+                "- Preserve ALL camera framing, lighting, character appearance, physical gestures, and background details from the original prompt.\n"
+                "- In [overall_soundscape], describe purely environmental ambient sounds and object foley matching the scene."
             )
         else:
-            sys_instruction = (
-                "You are an expert AI video prompt editor. Rewrite the given video generation prompt into EXACTLY 4 blocks, "
-                "in this exact order and with these exact block headers:\n"
-                "[Ref Mapping]\n"
-                "- Image Ref 1: Scene keyframe in <Picture 1>.\n\n"
-                "[integrated_multimodal_description]\n"
-                "Describe the characters from <Picture 1> performing their physical actions, including this exact sentence: "
-                "'The character maintains a quiet, focused facial expression with steady breathing and natural physical movement.' "
-                "Do NOT mention Audio Ref 1, voiceover, dialogue, or narration anywhere in this block.\n\n"
-                "[overall_soundscape]\n"
-                "Purely environmental ambient soundscape at 100% volume featuring soft car engine hum and gentle wind rushing against the windshield, "
-                "with no human vocalization. Do NOT mention Audio Ref 1, voiceover, dialogue, or narration in this block.\n\n"
-                "[non_diegetic_music]\n"
-                "N/A.\n"
-                "Keep the exact same visual style, camera movement, lighting, and scene environment in the description block. "
-                "Write the entire output strictly in English. NEVER output any Thai characters. "
-                "Return ONLY a valid JSON object with a single key 'updated_prompt'."
+            target_ref_mapping = "- Image Ref 1: Scene keyframe in <Picture 1>."
+            mode_instruction = (
+                "TARGET MODE: SILENT / NO VOICE ('none').\n"
+                "- There is NO speech, NO dialogue, NO lip-sync, and NO voiceover at all.\n"
+                "- Remove ALL mentions of speaking, talking, dialogue, lip-sync, mouth, lips, voice, speech, and Audio Ref 1 from [integrated_multimodal_description], keeping ONLY silent physical actions, expressions, camera framing, lighting, and background details.\n"
+                "- Do NOT use negative phrasing with banned nouns (avoid writing 'without speaking', 'no talking', or 'with no synthesized speech').\n"
+                "- In [overall_soundscape], describe purely environmental ambient sounds and object foley at 100% volume."
             )
 
-        payload = {
-            "systemInstruction": {"parts": [{"text": sys_instruction}]},
-            "contents": [{"role": "user", "parts": [{"text": f"Voice mode: {voice_mode}\nDialogue text:\n{dialogue_text or '(none)'}\nOriginal prompt:\n{orig_prompt}"}]}],
-            "generationConfig": {
-                "temperature": 0.3,
-                "responseMimeType": "application/json",
-                "responseSchema": {
-                    "type": "OBJECT",
-                    "properties": {
-                        "updated_prompt": {"type": "STRING"}
-                    },
-                    "required": ["updated_prompt"]
-                }
-            }
-        }
-
-        host = "generativelanguage" + ".googleapis.com"
-        path = "/v1beta/models/gemini-3.5-flash-lite:generateContent?key="
-        url = f"https://{host}{path}{api_key}"
-
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST"
+        gemini_prompt = (
+            "You are an expert video prompt engineer for Tela CLI (MiniMax H3).\n"
+            "Rewrite the given video prompt to match the target voice mode cleanly in English ONLY (zero Thai characters).\n\n"
+            f"{mode_instruction}\n\n"
+            "MANDATORY 4-BLOCK OUTPUT FORMAT:\n"
+            "[Ref Mapping]\n"
+            f"{target_ref_mapping}\n\n"
+            "[integrated_multimodal_description]\n"
+            "<Full rewritten scene description preserving all visual, camera, lighting, and physical action details>\n\n"
+            "[overall_soundscape]\n"
+            "<Purely environmental sound effects and foley matching the scene, without duplicate prefixes>\n\n"
+            "[non_diegetic_music]\n"
+            "N/A.\n\n"
+        )
+        if skill_rules:
+            gemini_prompt += f"ADDITIONAL PROJECT RULES:\n{skill_rules}\n\n"
+        if dialogue_text:
+            gemini_prompt += f"SCENE DIALOGUE CONTEXT (for emotion/acting reference only, keep output in English):\n{dialogue_text}\n\n"
+        gemini_prompt += (
+            f"ORIGINAL PROMPT TO REWRITE:\n{raw_prompt}\n\n"
+            'Return ONLY a valid JSON object with a single key: {"updated_prompt": "<the complete 4-block English prompt>"}'
         )
 
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            resp_json = json.loads(resp.read().decode("utf-8"))
-            raw_text = resp_json["candidates"][0]["content"]["parts"][0]["text"]
-            parsed_out = json.loads(raw_text)
-            updated_prompt = parsed_out.get("updated_prompt", orig_prompt)
+        res = await call_gemini_pron_with_key_rotation(gemini_prompt)
+        if not res.get("ok"):
+            return web.json_response({"status": "error", "error": res.get("error", "Gemini rewrite failed")}, status=502)
 
-        # เมื่อเป็นโหมด character (ตัวละครพูดลิปซิงค์) ให้ลบเศษคำว่า voiceover / narration ออกด้วย
-        # เพื่อไม่ให้เหลือคำว่า "Thai male voiceover" หรือ "Clear voiceover narration" ติดอยู่ในพรอมต์
-        if voice_mode == "character":
-            import re as _re
-            updated_prompt = _re.sub(r"\bvoiceover\b", "", updated_prompt, flags=_re.IGNORECASE)
-            updated_prompt = _re.sub(r"\bnarration\b", "", updated_prompt, flags=_re.IGNORECASE)
-            updated_prompt = _re.sub(r"\s+", " ", updated_prompt).strip()
+        raw_json_str = res.get("raw", "")
+        outer = json.loads(raw_json_str)
+        text_out = (
+            outer.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [{}])[0]
+            .get("text", "")
+            .strip()
+        )
+        # ล้าง Markdown code fence เผื่อ Gemini ครอบ ```json ... ```
+        text_out = re.sub(r"^```(?:json)?\s*|\s*```$", "", text_out, flags=re.IGNORECASE | re.DOTALL).strip()
+        parsed = json.loads(text_out)
+        updated_prompt = (parsed.get("updated_prompt") or "").strip()
 
-        # บังคับให้ผลลัพธ์มีครบ 4 บล็อกตามเทมเพลตเสมอ ([Ref Mapping] / [integrated_multimodal_description] /
-        # [overall_soundscape] / [non_diegetic_music]) หาก Gemini ตอบขาดบล็อกใดไป ให้เติมบล็อกนั้นต่อท้ายให้ครบ
-        import re as _re2
-        required_blocks = ["[Ref Mapping]", "[integrated_multimodal_description]", "[overall_soundscape]", "[non_diegetic_music]"]
-        missing_blocks = [b for b in required_blocks if b not in updated_prompt]
-        if missing_blocks:
-            if "[Ref Mapping]" not in updated_prompt:
-                ref_line = "- Audio Ref 1: On-screen character dialogue (accurate lip-sync)." if voice_mode == "character" else (
-                    "- Audio Ref 1: Off-screen narrator voiceover (non-diegetic narration, zero lip-sync to on-screen characters)." if voice_mode == "narrator" else ""
-                )
-                updated_prompt = "[Ref Mapping]\n- Image Ref 1: Scene keyframe in <Picture 1>." + (("\n" + ref_line) if ref_line else "") + "\n\n" + updated_prompt
-            if "[integrated_multimodal_description]" not in updated_prompt:
-                updated_prompt += "\n\n[integrated_multimodal_description]\n" + updated_prompt
-            if "[overall_soundscape]" not in updated_prompt:
-                updated_prompt += "\n\n[overall_soundscape]\nAmbient scene sounds only."
-            if "[non_diegetic_music]" not in updated_prompt:
-                updated_prompt += "\n\n[non_diegetic_music]\nN/A."
-            updated_prompt = _re2.sub(r"\n{3,}", "\n\n", updated_prompt).strip()
+        if not updated_prompt:
+            return web.json_response({"status": "error", "error": "Gemini ส่งพรอมต์ว่างกลับมา"}, status=500)
 
-        # ด่านล้างตัวอักษรภาษาไทยออกจาก prompt ก่อนส่งกลับให้ frontend
-        import re as _re3
-        updated_prompt = _re3.sub(r"\([^)]*[\u0E00-\u0E7F]+[^)]*\)", "(soft ambient environmental sound effects)", updated_prompt)
-        updated_prompt = _re3.sub(r"[\u0E00-\u0E7F]+", "", updated_prompt).strip()
-
-        return web.json_response({"status": "success", "updated_prompt": updated_prompt})
+        return web.json_response({"status": "ok", "updated_prompt": updated_prompt})
     except Exception as e:
-        print("[Rewrite Prompt Gemini Error]:", e)
-        return web.json_response({"error": str(e)}, status=500)
+        return web.json_response({"status": "error", "error": str(e)}, status=500)
+
 import zipfile
 import io
 
@@ -4663,7 +4788,7 @@ async def api_cancel_scene_video_tela(request):
         if proc and proc.returncode is None:
             try:
                 if os.name == "nt":
-                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+                    await asyncio.to_thread(subprocess.run, ["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
                 else:
                     proc.terminate()
                 killed = True
@@ -4673,7 +4798,7 @@ async def api_cancel_scene_video_tela(request):
 
         # หากไม่พบ PID เฉพาะซีน ให้สั่งหยุด tela.exe ที่กำลังทำงานอยู่ทั้งหมด
         if not killed and os.name == "nt":
-            res = subprocess.run(["taskkill", "/F", "/IM", "tela.exe"], capture_output=True, text=True)
+            res = await asyncio.to_thread(subprocess.run, ["taskkill", "/F", "/IM", "tela.exe"], capture_output=True, text=True)
             if res.returncode == 0:
                 killed = True
                 print("[Tela Cancelled]: สั่งหยุดโปรเซส tela.exe ทั้งหมดเรียบร้อยแล้ว")
@@ -4734,6 +4859,142 @@ def _parse_tela_log_line(raw_line: str) -> tuple[str, int | None]:
     return "", None
 
 
+def mix_video_audio_tracks(
+    video_path: str,
+    voice_path: str = "",
+    voice_mix_percent: int = 70,
+    sfx_video_path: str = "",
+) -> str:
+    """
+    Mix voice track with SFX track from SFX video using FFmpeg.
+    Returns the path to the mixed video file.
+    """
+    import shutil
+    import subprocess
+
+    ffmpeg_exe = shutil.which("ffmpeg")
+    if not ffmpeg_exe:
+        try:
+            import imageio_ffmpeg
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            ffmpeg_exe = None
+
+    if not ffmpeg_exe:
+        return video_path
+
+    voice_mix_percent = max(0, min(100, int(voice_mix_percent)))
+    sfx_mix_percent = 100 - voice_mix_percent
+
+    mixed_path = video_path + ".mixed.mp4"
+
+    if sfx_video_path and os.path.exists(sfx_video_path) and voice_path and os.path.exists(voice_path):
+        # Mix voice track with SFX track from SFX video
+        # Input 0 = วิดีโอหลัก (เอาเฉพาะภาพ), Input 1 = วิดีโอเสียง Effect, Input 2 = เสียงพากย์ต้นฉบับ
+        # ขยายเสียง Effect x1.5 เพราะเสียงจาก MiniMax H3 (256x256) มักเบาว่าเสียงพูดจาก Drama-3
+        v_pct = voice_mix_percent
+        vo_vol = round(v_pct / 100.0, 2)
+        sfx_vol = round(((100 - v_pct) / 100.0) * 1.5, 2)
+        filter_complex = f"[1:a]volume={sfx_vol}[sfx];[2:a]volume={vo_vol}[vo];[sfx][vo]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-i", video_path,
+            "-i", sfx_video_path,
+            "-i", voice_path,
+            "-filter_complex", filter_complex,
+            "-map", "0:v", "-map", "[aout]",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            mixed_path,
+        ]
+    elif voice_path and os.path.exists(voice_path):
+        # Just overlay voice track on video
+        cmd = [
+            ffmpeg_exe, "-y",
+            "-i", video_path,
+            "-i", voice_path,
+            "-map", "0:v:0",
+            "-map", "1:a:0",
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "192k",
+            "-shortest",
+            mixed_path,
+        ]
+    else:
+        return video_path
+
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    if os.path.exists(mixed_path):
+        os.replace(mixed_path, video_path)
+
+    return video_path
+
+
+def build_pure_environment_sfx_prompt(raw_prompt: str) -> str:
+    """กรองประโยคและคำที่เกี่ยวกับบุคคล/การพูดออกจากพรอมต์ทั้งหมด เหลือเฉพาะฉากและเสียงสิ่งแวดล้อม"""
+    human_keywords = {
+        "man", "men", "woman", "women", "boy", "girl", "child", "driver", "passenger",
+        "character", "characters", "person", "people", "human", "actor", "actress",
+        "ghost", "spirit", "figure", "he", "she", "him", "her", "his", "they", "them", "their",
+        "face", "facial", "eyes", "eye", "brows", "brow", "forehead", "sweat", "mouth", "lips", "lip",
+        "jaw", "hand", "hands", "head", "body", "expression", "gesture", "gestures",
+        "speak", "speaks", "speaking", "talk", "talks", "talking", "speech", "dialogue",
+        "narration", "narrator", "voice", "voiceover", "vocal", "vocalization", "whisper", "whispering",
+        "sigh", "cough", "groan", "gasp", "breathing", "audio ref 1", "<audio1>"
+    }
+
+    # 1. ดึงและกรองส่วนบรรยายฉาก [integrated_multimodal_description]
+    desc_match = re.search(
+        r'\[integrated_multimodal_description\]\s*(.*?)(?=\[overall_soundscape\]|\[non_diegetic_music\]|\[|$)',
+        raw_prompt, re.IGNORECASE | re.DOTALL
+    )
+    env_sentences = []
+    if desc_match:
+        for sent in desc_match.group(1).split("."):
+            s_clean = sent.strip()
+            if not s_clean:
+                continue
+            words = set(re.findall(r'[a-z0-9]+', s_clean.lower()))
+            if not (words & human_keywords) and "audio ref" not in s_clean.lower():
+                env_sentences.append(s_clean)
+
+    if env_sentences:
+        env_part = ". ".join(env_sentences) + "."
+    else:
+        env_part = "An empty scenery shot focusing purely on inanimate objects and physical surroundings."
+
+    # 2. ดึงและกรองส่วนเสียงประกอบ [overall_soundscape]
+    sfx_match = re.search(
+        r'\[overall_soundscape\]\s*(.*?)(?=\[non_diegetic_music\]|\[|$)',
+        raw_prompt, re.IGNORECASE | re.DOTALL
+    )
+    sfx_text = sfx_match.group(1).strip() if sfx_match else "ambient environmental sounds"
+    sfx_text = re.sub(r'with\s+no\s+overlapping.*$', '', sfx_text, flags=re.IGNORECASE).strip()
+    sfx_text = re.sub(r'rich,\s*clearly\s*audible\s*environmental\s*sound\s*effects\s*and\s*realistic\s*foley\s*(matching\s*the\s*scene\s*(such\s*as)?)?', '', sfx_text, flags=re.IGNORECASE).strip()
+    sfx_text = re.sub(r'\b(speech|talking|speaking|voice|vocal|vocalization|human|dialogue|narration|audio\s*ref\s*1)\b', '', sfx_text, flags=re.IGNORECASE)
+    sfx_text = re.sub(r'[,.\s]+$', '', sfx_text).strip()
+    if not sfx_text:
+        sfx_text = "steady ambient environmental sounds"
+
+    return f"[integrated_multimodal_description] {env_part} [overall_soundscape] {sfx_text}. [non_diegetic_music] N/A."
+
+
+# =========================================================================
+# 17.5b สถานะงานเรนเดอร์วิดีโอ Tela (กันเบราว์เซอร์ตัดการเชื่อมต่อ WinError 10054
+# เมื่อเรนเดอร์วิดีโอนาน เช่น เปิด --upscaler relayvsr)
+# =========================================================================
+TELA_RENDER_JOBS = {}
+
+
+@PromptServer.instance.routes.get("/director_api/tela_job_status")
+async def api_tela_job_status(request):
+    job_id = request.rel_url.query.get("job_id", "")
+    job = TELA_RENDER_JOBS.get(job_id)
+    if not job:
+        return web.json_response({"status": "not_found"}, status=404)
+    return web.json_response(job)
+
+
 @PromptServer.instance.routes.post("/director_api/generate_scene_video_tela")
 async def api_generate_scene_video_tela(request):
     try:
@@ -4757,9 +5018,14 @@ async def api_generate_scene_video_tela(request):
         image_filename = (data.get("image_filename") or data.get("start_image_filename") or "").strip()
         subject_prompt = (data.get("subject_prompt") or data.get("video_prompt") or "").strip()
         neg_prompt = (data.get("negative_prompt") or data.get("prompt_neg") or "").strip()
-        voice_mode = (data.get("voice_mode") or "none").strip()
         speech_text = (data.get("voiceover_th") or data.get("narration_text") or "").strip()
         audio_filename = (data.get("lipsync_audio_filename") or data.get("voice_filename") or "").strip()
+
+        # อ่านค่า SFX generation และ voice mixing จาก FormData
+        generate_sfx = str(data.get("generate_sfx") or "").strip().lower() in ("1", "true", "yes", "on")
+        voice_mix_percent = int(float(data.get("voice_mix_percent") or 70))
+        voice_mode = (data.get("voice_mode") or "character").strip().lower()
+        print(f"[Tela Audio Debug] voice_mode={voice_mode}, generate_sfx={generate_sfx}, voice_mix_percent={voice_mix_percent}")
 
         char_lock_filename = (data.get("char_lock_filename") or "").strip()
         product_lock_filename = (data.get("product_lock_filename") or "").strip()
@@ -4872,6 +5138,8 @@ async def api_generate_scene_video_tela(request):
         os.makedirs(save_dir, exist_ok=True)
         out_vid_name = f"vid_tela_{uuid.uuid4().hex[:8]}.mp4"
         dst_vid_path = os.path.abspath(os.path.join(save_dir, out_vid_name))
+        job_id = uuid.uuid4().hex[:12]
+        TELA_RENDER_JOBS[job_id] = {"status": "running", "stage": "เริ่มต้น Tela CLI...", "percent": 2, "job_id": job_id, "video_url": ""}
         extra_loras = []
         raw_extra_loras = (data.get("extra_loras_json") or "").strip()
         if raw_extra_loras:
@@ -4944,6 +5212,11 @@ async def api_generate_scene_video_tela(request):
                                 cur_info["percent"] = pct_val
                             cur_info["active"] = True
                             ACTIVE_TELA_PROGRESS[scene_index] = cur_info
+                            job_info = TELA_RENDER_JOBS.get(job_id)
+                            if job_info and job_info.get("status") == "running":
+                                job_info["stage"] = stage_txt
+                                if pct_val is not None:
+                                    job_info["percent"] = pct_val
 
             await proc.wait()
         finally:
@@ -4953,36 +5226,173 @@ async def api_generate_scene_video_tela(request):
 
         if proc.returncode != 0 or not os.path.exists(dst_vid_path):
             err_log = "\n".join(collected_logs)[-1500:]
-            return web.json_response({"error": f"Tela CLI ล้มเหลว (code {proc.returncode}): {err_log}"}, status=500)
+            TELA_RENDER_JOBS[job_id] = {"status": "error", "stage": f"Tela CLI ล้มเหลว (code {proc.returncode})", "percent": 0, "job_id": job_id, "video_url": "", "error": err_log}
+            return web.json_response({"error": f"Tela CLI ล้มเหลว (code {proc.returncode}): {err_log}", "job_id": job_id}, status=500)
 
 
-        if use_audio_ref and audio_path and os.path.exists(audio_path):
-            ffmpeg_exe = shutil.which("ffmpeg")
-            if not ffmpeg_exe:
-                try:
-                    import imageio_ffmpeg
-                    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-                except Exception:
-                    ffmpeg_exe = None
+        # ระบบเจนเสียง Effect รอบที่ 2 (256x256) และมิกซ์เสียงด้วย FFmpeg
+        if voice_mode in ("character", "narrator"):
+            if generate_sfx:
+                # 1. สร้างพรอมต์เฉพาะเสียงบรรยากาศสถานที่ล้วน
+                # (กรองคำและประโยคที่เกี่ยวกับมนุษย์/การพูดทิ้งทั้งหมดอัตโนมัติผ่าน build_pure_environment_sfx_prompt)
+                sfx_prompt = build_pure_environment_sfx_prompt(final_vid_prompt)
 
-            if ffmpeg_exe:
-                muxed_vid_path = dst_vid_path + ".muxed.mp4"
-                mux_cmd = [
-                    ffmpeg_exe, "-y",
-                    "-i", dst_vid_path,
-                    "-i", audio_path,
-                    "-filter_complex", "[0:a]volume=0.35[sfx];[1:a]volume=1.0[vo];[sfx][vo]amix=inputs=2:duration=longest:dropout_transition=2[aout]",
-                    "-map", "0:v:0",
-                    "-map", "[aout]",
-                    "-c:v", "copy",
-                    "-c:a", "aac", "-b:a", "192k",
-                    "-shortest",
-                    muxed_vid_path,
-                ]
-                subprocess.run(mux_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                if os.path.exists(muxed_vid_path):
-                    os.replace(muxed_vid_path, dst_vid_path)
+                # 2. ตั้งค่า sfx_neg_prompt เพื่อบล็อกเสียงมนุษย์ทุกชนิด
+                sfx_neg_prompt = (
+                    "human, person, face, speech, talking, voice, whispering, breathing, heavy breathing, "
+                    "sigh, sighing, gasp, cough, coughing, clearing throat, groan, groaning, moaning, "
+                    "grunting, vocalization, singing, music, distortion"
+                )
 
+                # 3. สร้างคำสั่ง tela render สำหรับช็อตที่ 2 (256x256, --steps 2, --cfg 1.0, ไม่มี --first-frame, --ref, --audio, --prompt-neg)
+                
+                tmp_sfx_video = dst_vid_path + ".sfx_lowres.mp4"
+                sfx_cmd = build_tela_render_command(
+                    start_img_path=start_img_path,
+                    output_mp4_path=tmp_sfx_video,
+                    prompt_text=" ".join(sfx_prompt.split()),
+                    neg_prompt_text="",
+                    last_img_path="",
+                    ref_paths=[],
+                    audio_path="",
+                    width=256,
+                    height=256,
+                    duration_sec=duration_sec,
+                    steps=2,
+                    seedance_cfg=1.0,
+                    seed=seed_val,
+                    use_upscaler=False,
+                    extra_loras=extra_loras,
+                )
+                # ลบทั้งแฟล็ก --first-frame และค่าพาธไฟล์ภาพที่ตามหลังออกด้วย
+                sfx_cmd = [x for i, x in enumerate(sfx_cmd) if not (x == "--first-frame" and i > 0 and sfx_cmd[i-1] != "--first-frame")]
+                # ลบทั้งแฟล็ก --ref และค่าพาธไฟล์ภาพที่ตามหลังออกด้วย
+                filtered_sfx_cmd = []
+                skip_next = False
+                for i, x in enumerate(sfx_cmd):
+                    if skip_next:
+                        skip_next = False
+                        continue
+                    if x == "--ref":
+                        skip_next = True
+                        continue
+                    filtered_sfx_cmd.append(x)
+                sfx_cmd = filtered_sfx_cmd
+                # ลบค่าพาธไฟล์ภาพที่ค้างอยู่หลัง --seed ออกด้วย
+                sfx_cmd = [x for x in sfx_cmd if not (x.endswith(".png") and ("scene_" in x or "character_" in x))]
+                # ปรับน้ำหนัก LoRA seedance_v1.safetensors ในช็อต SFX เป็น 0.7 เสมอ
+                sfx_cmd = [x.replace("seedance_v1.safetensors:1.0:branch", "seedance_v1.safetensors:0.7:branch") for x in sfx_cmd]
+                                # เพิ่ม --prompt-neg เพื่อกันเสียงคนพูด เสียงร้อง และเสียงดนตรีในรอบเจน Effect
+                if "--prompt-neg" not in sfx_cmd:
+                    sfx_neg_prompt = "speech, talking, speaking, voice, vocal, dialogue, narration, whisper, singing, music, background music, melody, human"
+                    sfx_cmd.extend(["--prompt-neg", sfx_neg_prompt])
+
+                print("[Tela CLI SFX Running]:", subprocess.list2cmdline(sfx_cmd))
+
+                # 4. รันคำสั่ง tela render ช็อตที่ 2
+                sfx_proc = await asyncio.create_subprocess_exec(
+                    *sfx_cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+                await sfx_proc.wait()
+
+                print("[Tela SFX Result] returncode=", sfx_proc.returncode, "exists=", os.path.exists(tmp_sfx_video))
+                if sfx_proc.returncode != 0:
+                    print("[Tela SFX Error]:", sfx_proc.stderr[:300] if sfx_proc.stderr else "")
+                # บันทึกไฟล์เสียง Effect แยกแทร็กเป็น .wav เก็บไว้คู่กับวิดีโอสำหรับตัดต่อ Advance
+                if generate_sfx:
+                    sfx_source_file = tmp_sfx_video if (tmp_sfx_video and os.path.exists(tmp_sfx_video)) else dst_vid_path
+                    if sfx_source_file and os.path.exists(sfx_source_file):
+                        ffmpeg_exe_sfx = shutil.which("ffmpeg")
+                        if not ffmpeg_exe_sfx:
+                            try:
+                                import imageio_ffmpeg
+                                ffmpeg_exe_sfx = imageio_ffmpeg.get_ffmpeg_exe()
+                            except Exception:
+                                ffmpeg_exe_sfx = None
+                        if ffmpeg_exe_sfx:
+                            saved_sfx_wav_path = os.path.splitext(dst_vid_path)[0] + "_sfx.wav"
+                            extract_sfx_cmd = [
+                                ffmpeg_exe_sfx, "-y",
+                                "-i", sfx_source_file,
+                                "-vn",
+                                "-acodec", "pcm_s16le",
+                                "-ar", "48000",
+                                "-ac", "2",
+                                saved_sfx_wav_path,
+                            ]
+                            subprocess.run(extract_sfx_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            if os.path.exists(saved_sfx_wav_path) and os.path.getsize(saved_sfx_wav_path) > 0:
+                                print(f"[Tela SFX Saved] Saved separate SFX track: {saved_sfx_wav_path}")
+
+                # 5. มิกซ์เสียง Effect จาก tmp_sfx_video เข้ากับวิดีโอหลัก
+                if os.path.exists(tmp_sfx_video):
+                    mix_video_audio_tracks(
+                        video_path=dst_vid_path,
+                        voice_path=audio_path if (use_audio_ref and audio_path and os.path.exists(audio_path)) else "",
+                        voice_mix_percent=voice_mix_percent,
+                        sfx_video_path=tmp_sfx_video,
+                    )
+                    print("[Tela FFmpeg Mix] done, tmp_sfx_video removed=", not os.path.exists(tmp_sfx_video))
+                    # ลบไฟล์ชั่วคราวทิ้งทันที
+                    try:
+                        os.remove(tmp_sfx_video)
+                    except Exception:
+                        pass
+            else:
+                # กรณี generate_sfx == False: ใช้ FFmpeg วางเสียงพากย์ต้นฉบับทับลงในวิดีโอหลัก
+                if audio_path and os.path.exists(audio_path):
+                    ffmpeg_exe = shutil.which("ffmpeg")
+                    if not ffmpeg_exe:
+                        try:
+                            import imageio_ffmpeg
+                            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+                        except Exception:
+                            ffmpeg_exe = None
+
+                    if ffmpeg_exe:
+                        muxed_vid_path = dst_vid_path + ".muxed.mp4"
+                        mux_cmd = [
+                            ffmpeg_exe, "-y",
+                            "-i", dst_vid_path,
+                            "-i", audio_path,
+                            "-map", "0:v:0",
+                            "-map", "1:a:0",
+                            "-c:v", "copy",
+                            "-c:a", "aac", "-b:a", "192k",
+                            "-shortest",
+                            muxed_vid_path,
+                        ]
+                        await asyncio.to_thread(subprocess.run, mux_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        if os.path.exists(muxed_vid_path):
+                            os.replace(muxed_vid_path, dst_vid_path)
+        elif voice_mode == "none":
+            # โหมดไม่มีเสียงพูด: หากไม่ได้ติ๊ก generate_sfx ให้ตัดแทร็กเสียงออกทั้งหมดด้วย FFmpeg (-an)
+            if not generate_sfx and os.path.exists(dst_vid_path):
+                ffmpeg_exe = shutil.which("ffmpeg")
+                if not ffmpeg_exe:
+                    try:
+                        import imageio_ffmpeg
+                        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+                    except Exception:
+                        ffmpeg_exe = None
+                if ffmpeg_exe:
+                    silent_vid_path = dst_vid_path + ".silent.mp4"
+                    strip_cmd = [
+                        ffmpeg_exe, "-y",
+                        "-i", dst_vid_path,
+                        "-c:v", "copy",
+                        "-an",
+                        silent_vid_path,
+                    ]
+                    subprocess.run(strip_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    if os.path.exists(silent_vid_path) and os.path.getsize(silent_vid_path) > 0:
+                        os.replace(silent_vid_path, dst_vid_path)
+                        print("[Tela FFmpeg Silent] Stripped audio track completely (muted video).")
+
+
+        TELA_RENDER_JOBS[job_id] = {"status": "done", "stage": "เสร็จสมบูรณ์", "percent": 100, "job_id": job_id, "video_url": f"/studio/uploads/videos/{out_vid_name}"}
         return web.json_response({
             "status": "success",
             "filename": out_vid_name,
@@ -4990,6 +5400,7 @@ async def api_generate_scene_video_tela(request):
             "built_prompt": final_vid_prompt,
             "seed": seed_val,
             "scene_index": scene_index,
+            "job_id": job_id,
         })
     except Exception as e:
         import traceback
@@ -5147,7 +5558,8 @@ async def api_clear_vram(request):
         # ดึงสถานะ VRAM ปัจจุบันจาก nvidia-smi
         vram_info = ""
         try:
-            res = subprocess.run(
+            res = await asyncio.to_thread(
+                subprocess.run,
                 ["nvidia-smi", "--query-gpu=memory.used,memory.free,memory.total", "--format=csv,noheader,nounits"],
                 capture_output=True, text=True, timeout=3
             )
@@ -5213,3 +5625,82 @@ async def api_upload_scene_audio(request):
 
 if os.path.exists(WEB_UI_DIR):
     PromptServer.instance.app.router.add_static("/studio/", path=WEB_UI_DIR, show_index=True)
+
+
+# =========================================================================
+# Live Preview Sync (ซิงค์ข้อมูลหน้าจอพรีวิวสดไปหน้ามือถือผ่าน Wi-Fi)
+# =========================================================================
+LIVE_PREVIEW_STATE = {
+    "updated_at": 0,
+    "project_title": "",
+    "active_scene_index": 0,
+    "scenes": [],
+}
+
+
+@PromptServer.instance.routes.post("/director_api/live_preview_sync")
+async def api_live_preview_sync(request):
+    try:
+        payload = await request.json()
+        LIVE_PREVIEW_STATE["project_title"] = payload.get("project_title", "")
+        LIVE_PREVIEW_STATE["active_scene_index"] = int(payload.get("active_scene_index", 0) or 0)
+        LIVE_PREVIEW_STATE["scenes"] = payload.get("scenes", [])
+        LIVE_PREVIEW_STATE["updated_at"] = time.time()
+        return web.json_response({"status": "ok", "updated_at": LIVE_PREVIEW_STATE["updated_at"]})
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+
+@PromptServer.instance.routes.get("/director_api/live_preview_sync")
+async def api_live_preview_sync_get(request):
+    return web.json_response(LIVE_PREVIEW_STATE, headers={"Cache-Control": "no-store"})
+
+
+# =========================================================================
+# Preview QR Code (สร้าง QR Code ชี้ไปยังหน้าพรีวิวในวง LAN อัตโนมัติ)
+# =========================================================================
+def _get_lan_ipv4():
+    """หาเลข IP จริงในวง LAN (Wi-Fi) ของเครื่องนี้"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+@PromptServer.instance.routes.get("/director_api/preview_qr")
+async def api_preview_qr(request):
+    try:
+        try:
+            import qrcode
+        except ImportError:
+            subprocess.run(
+                [os.path.join(os.path.dirname(sys.executable), "python.exe") if hasattr(sys, "executable") else "python", "-m", "pip", "install", "qrcode[pil]"],
+                check=False,
+            )
+            import qrcode
+
+        lan_ip = _get_lan_ipv4()
+        preview_url = f"http://{lan_ip}/Ad/preview.html"
+
+        qr = qrcode.QRCode(version=1, box_size=8, border=2)
+        qr.add_data(preview_url)
+        qr.make(fit=True)
+        img = qr.make_image(fill_color="black", back_color="white")
+
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        qr_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        qr_data_url = f"data:image/png;base64,{qr_b64}"
+
+        return web.json_response({
+            "status": "ok",
+            "lan_ip": lan_ip,
+            "preview_url": preview_url,
+            "qr_data_url": qr_data_url,
+        })
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)

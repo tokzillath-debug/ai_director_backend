@@ -35,527 +35,572 @@
     ]
   },
   "backend/db_mysql.py": {
-    "total_lines": 5201,
+    "total_lines": 5652,
     "functions": [
       {
         "name": "director_cors_middleware",
-        "start": 37,
-        "end": 46
+        "start": 41,
+        "end": 50
       },
       {
         "name": "get_db_connection",
-        "start": 65,
-        "end": 67
+        "start": 69,
+        "end": 71
       },
       {
         "name": "get_safe_gemini_client",
-        "start": 68,
-        "end": 86
+        "start": 72,
+        "end": 90
       },
       {
         "name": "_get_stt_model",
-        "start": 87,
-        "end": 93
+        "start": 91,
+        "end": 97
       },
       {
         "name": "_transcribe_file_path",
-        "start": 94,
-        "end": 99
+        "start": 98,
+        "end": 103
       },
       {
         "name": "get_voice_catalog_for_director",
-        "start": 100,
-        "end": 148
+        "start": 104,
+        "end": 152
       },
       {
         "name": "api_director_health",
-        "start": 150,
-        "end": 160
+        "start": 154,
+        "end": 164
       },
       {
         "name": "api_get_accounts",
-        "start": 162,
-        "end": 176
+        "start": 166,
+        "end": 180
       },
       {
         "name": "api_save_account",
-        "start": 178,
-        "end": 214
+        "start": 182,
+        "end": 218
       },
       {
         "name": "api_delete_account",
-        "start": 216,
-        "end": 231
+        "start": 220,
+        "end": 235
       },
       {
         "name": "api_save_product",
-        "start": 233,
-        "end": 260
+        "start": 237,
+        "end": 264
       },
       {
         "name": "api_get_filter_options",
-        "start": 262,
-        "end": 281
+        "start": 266,
+        "end": 285
       },
       {
         "name": "api_search_products",
-        "start": 283,
-        "end": 334
+        "start": 287,
+        "end": 338
       },
       {
         "name": "api_chat_research",
-        "start": 336,
-        "end": 412
+        "start": 340,
+        "end": 416
       },
       {
         "name": "api_analyze_research",
-        "start": 414,
-        "end": 481
+        "start": 418,
+        "end": 485
       },
       {
         "name": "options_analyze_timelines",
-        "start": 493,
-        "end": 502
+        "start": 497,
+        "end": 506
       },
       {
         "name": "api_analyze_timelines",
-        "start": 505,
-        "end": 556
+        "start": 509,
+        "end": 560
       },
       {
         "name": "api_build_timeline_video_prompt",
-        "start": 558,
-        "end": 665
+        "start": 562,
+        "end": 677
       },
       {
         "name": "api_upload_product_images",
-        "start": 667,
-        "end": 713
+        "start": 679,
+        "end": 725
       },
       {
         "name": "api_get_product_images",
-        "start": 715,
-        "end": 730
+        "start": 727,
+        "end": 742
       },
       {
         "name": "api_delete_product_image",
-        "start": 732,
-        "end": 752
+        "start": 744,
+        "end": 764
       },
       {
         "name": "api_update_product_details",
-        "start": 754,
-        "end": 782
+        "start": 766,
+        "end": 794
       },
       {
         "name": "api_generate_director_script",
-        "start": 784,
-        "end": 905
+        "start": 796,
+        "end": 917
       },
       {
         "name": "api_save_video_project",
-        "start": 907,
-        "end": 994
+        "start": 919,
+        "end": 1006
       },
       {
         "name": "api_get_latest_video_project",
-        "start": 996,
-        "end": 1020
+        "start": 1008,
+        "end": 1032
       },
       {
         "name": "api_get_product_video_projects",
-        "start": 1022,
-        "end": 1046
+        "start": 1034,
+        "end": 1058
       },
       {
         "name": "api_get_video_projects",
-        "start": 1048,
-        "end": 1062
+        "start": 1060,
+        "end": 1074
       },
       {
         "name": "api_generate_suggested_character",
-        "start": 1064,
-        "end": 1133
+        "start": 1076,
+        "end": 1145
       },
       {
         "name": "api_save_generated_character",
-        "start": 1135,
-        "end": 1156
+        "start": 1147,
+        "end": 1168
       },
       {
         "name": "api_get_characters",
-        "start": 1158,
-        "end": 1180
+        "start": 1170,
+        "end": 1192
       },
       {
         "name": "api_upload_character",
-        "start": 1182,
-        "end": 1230
+        "start": 1194,
+        "end": 1242
       },
       {
         "name": "api_delete_character",
-        "start": 1232,
-        "end": 1254
+        "start": 1244,
+        "end": 1266
       },
       {
         "name": "api_generate_scene_image",
-        "start": 1256,
-        "end": 1449
+        "start": 1268,
+        "end": 1461
       },
       {
         "name": "ensure_director_assets_table",
-        "start": 1450,
-        "end": 1460
+        "start": 1462,
+        "end": 1472
       },
       {
         "name": "api_get_director_assets",
-        "start": 1462,
-        "end": 1474
+        "start": 1474,
+        "end": 1486
       },
       {
         "name": "api_upload_director_asset",
-        "start": 1476,
-        "end": 1541
+        "start": 1488,
+        "end": 1553
       },
       {
         "name": "api_delete_director_asset",
-        "start": 1543,
-        "end": 1560
+        "start": 1555,
+        "end": 1572
       },
       {
         "name": "api_edit_asset_variation",
-        "start": 1562,
-        "end": 1733
+        "start": 1574,
+        "end": 1745
       },
       {
         "name": "api_analyze_prompt_to_assets",
-        "start": 1735,
-        "end": 1772
+        "start": 1747,
+        "end": 1784
       },
       {
         "name": "api_generate_single_asset_from_prompt",
-        "start": 1774,
-        "end": 1858
+        "start": 1786,
+        "end": 1870
       },
       {
         "name": "api_delete_studio_item",
-        "start": 1860,
-        "end": 1909
+        "start": 1872,
+        "end": 1921
       },
       {
         "name": "api_get_products_alias",
-        "start": 1911,
-        "end": 1960
+        "start": 1923,
+        "end": 1972
       },
       {
         "name": "api_generate_storyboard_grid",
-        "start": 1962,
-        "end": 2117
+        "start": 1974,
+        "end": 2129
       },
       {
         "name": "strip_old_voice_mode_blocks",
-        "start": 2139,
-        "end": 2147
+        "start": 2151,
+        "end": 2159
       },
       {
         "name": "apply_voice_mode_prompt_suffixes",
-        "start": 2148,
-        "end": 2170
+        "start": 2160,
+        "end": 2182
       },
       {
         "name": "build_scene_video_prompt_with_conditions",
-        "start": 2171,
-        "end": 2180
+        "start": 2183,
+        "end": 2192
       },
       {
         "name": "_find_and_copy_to_comfy_input",
-        "start": 2228,
-        "end": 2243
+        "start": 2240,
+        "end": 2255
       },
       {
         "name": "api_generate_scene_video",
-        "start": 2245,
-        "end": 2571
+        "start": 2257,
+        "end": 2583
       },
       {
         "name": "api_extract_last_frame",
-        "start": 2573,
-        "end": 2609
+        "start": 2585,
+        "end": 2621
       },
       {
         "name": "api_video_frame_info",
-        "start": 2611,
-        "end": 2631
+        "start": 2623,
+        "end": 2643
       },
       {
         "name": "api_get_specific_frame",
-        "start": 2633,
-        "end": 2657
+        "start": 2645,
+        "end": 2669
       },
       {
         "name": "api_commit_frame_and_trim",
-        "start": 2659,
-        "end": 2717
+        "start": 2671,
+        "end": 2729
       },
       {
         "name": "api_music_list",
-        "start": 2719,
-        "end": 2731
+        "start": 2731,
+        "end": 2743
       },
       {
         "name": "api_upload_music",
-        "start": 2733,
-        "end": 2780
+        "start": 2745,
+        "end": 2792
       },
       {
         "name": "api_cancel_comfy_job",
-        "start": 2782,
-        "end": 2789
+        "start": 2794,
+        "end": 2801
       },
       {
         "name": "api_get_product_brief",
-        "start": 2791,
-        "end": 2814
+        "start": 2803,
+        "end": 2826
       },
       {
         "name": "api_generate_music",
-        "start": 2816,
-        "end": 2895
+        "start": 2828,
+        "end": 2907
       },
       {
         "name": "ensure_voice_library_table",
-        "start": 2896,
-        "end": 2922
+        "start": 2908,
+        "end": 2934
       },
       {
         "name": "api_transcribe_audio",
-        "start": 2924,
-        "end": 2972
+        "start": 2936,
+        "end": 2984
       },
       {
         "name": "api_get_voice_library",
-        "start": 2974,
-        "end": 2993
+        "start": 2986,
+        "end": 3005
       },
       {
         "name": "api_upload_voice_library",
-        "start": 2995,
-        "end": 3065
+        "start": 3007,
+        "end": 3077
       },
       {
         "name": "api_update_voice_library",
-        "start": 3067,
-        "end": 3094
+        "start": 3079,
+        "end": 3106
       },
       {
         "name": "api_delete_voice_library",
-        "start": 3096,
-        "end": 3131
-      },
-      {
-        "name": "api_serve_studio_uploads",
-        "start": 3133,
+        "start": 3108,
         "end": 3143
       },
       {
+        "name": "api_serve_studio_uploads",
+        "start": 3145,
+        "end": 3155
+      },
+      {
         "name": "_resolve_drama3_ref_audio",
-        "start": 3148,
-        "end": 3201
+        "start": 3160,
+        "end": 3213
       },
       {
         "name": "api_generate_scene_voice",
-        "start": 3203,
-        "end": 3312
+        "start": 3215,
+        "end": 3325
       },
       {
         "name": "ensure_tts_pronunciation_dict_table",
-        "start": 3318,
-        "end": 3335
+        "start": 3331,
+        "end": 3348
       },
       {
         "name": "load_pron_gemini_keys",
-        "start": 3336,
-        "end": 3349
+        "start": 3349,
+        "end": 3362
       },
       {
         "name": "get_rotated_pron_keys",
-        "start": 3350,
-        "end": 3367
+        "start": 3363,
+        "end": 3380
       },
       {
         "name": "save_pron_key_pointer",
-        "start": 3368,
-        "end": 3378
+        "start": 3381,
+        "end": 3391
       },
       {
         "name": "apply_reading_map_to_text",
-        "start": 3379,
-        "end": 3393
+        "start": 3392,
+        "end": 3406
       },
       {
         "name": "call_gemini_pron_with_key_rotation",
-        "start": 3394,
-        "end": 3398
+        "start": 3407,
+        "end": 3411
       },
       {
         "name": "handle_get_pronunciation_dict",
-        "start": 3485,
-        "end": 3507
+        "start": 3498,
+        "end": 3520
       },
       {
         "name": "handle_resolve_pronunciation",
-        "start": 3508,
-        "end": 3668
+        "start": 3521,
+        "end": 3681
       },
       {
         "name": "api_get_all_video_projects_p6",
-        "start": 3677,
-        "end": 3701
+        "start": 3690,
+        "end": 3714
       },
       {
         "name": "api_ffmpeg_auto_merge_project",
-        "start": 3703,
-        "end": 3771
+        "start": 3716,
+        "end": 3784
       },
       {
         "name": "api_ffmpeg_manual_merge_clips",
-        "start": 3773,
-        "end": 3816
+        "start": 3786,
+        "end": 3829
       },
       {
         "name": "api_quick_save_asset_to_library",
-        "start": 3818,
-        "end": 3881
+        "start": 3831,
+        "end": 3894
       },
       {
         "name": "api_upload_quick_temp_asset",
-        "start": 3883,
-        "end": 3940
+        "start": 3896,
+        "end": 3953
       },
       {
         "name": "api_commit_quick_asset_to_db",
-        "start": 3942,
-        "end": 3974
+        "start": 3955,
+        "end": 3987
+      },
+      {
+        "name": "load_tela_skill_text",
+        "start": 3990,
+        "end": 3998
+      },
+      {
+        "name": "api_audit_video_prompt",
+        "start": 4000,
+        "end": 4166
       },
       {
         "name": "api_rewrite_video_prompt_no_speech",
-        "start": 3978,
-        "end": 4132
+        "start": 4168,
+        "end": 4271
       },
       {
         "name": "build_director_system_prompt_for_export",
-        "start": 4139,
-        "end": 4198
+        "start": 4278,
+        "end": 4337
       },
       {
         "name": "api_export_system_prompt",
-        "start": 4200,
-        "end": 4312
+        "start": 4339,
+        "end": 4451
       },
       {
         "name": "find_asset_file",
-        "start": 4244,
-        "end": 4255
+        "start": 4383,
+        "end": 4394
       },
       {
         "name": "api_import_gemini_bundle",
-        "start": 4314,
-        "end": 4455
+        "start": 4453,
+        "end": 4594
       },
       {
         "name": "collect_from_zip",
-        "start": 4335,
-        "end": 4357
+        "start": 4474,
+        "end": 4496
       },
       {
         "name": "natural_sort_key",
-        "start": 4375,
-        "end": 4378
+        "start": 4514,
+        "end": 4517
       },
       {
         "name": "_resolve_local_media_path",
-        "start": 4466,
-        "end": 4479
+        "start": 4605,
+        "end": 4618
       },
       {
         "name": "extract_speech_delay_seconds",
-        "start": 4480,
-        "end": 4515
+        "start": 4619,
+        "end": 4654
       },
       {
         "name": "prepend_silence_to_wav",
-        "start": 4516,
-        "end": 4546
+        "start": 4655,
+        "end": 4685
       },
       {
         "name": "build_tela_render_command",
-        "start": 4547,
-        "end": 4562
+        "start": 4686,
+        "end": 4701
       },
       {
         "name": "api_cancel_scene_video_tela",
-        "start": 4642,
-        "end": 4669
+        "start": 4781,
+        "end": 4808
       },
       {
         "name": "api_get_tela_progress",
-        "start": 4673,
-        "end": 4680
+        "start": 4812,
+        "end": 4819
       },
       {
         "name": "_parse_tela_log_line",
-        "start": 4681,
-        "end": 4722
+        "start": 4820,
+        "end": 4861
+      },
+      {
+        "name": "mix_video_audio_tracks",
+        "start": 4862,
+        "end": 4866
+      },
+      {
+        "name": "build_pure_environment_sfx_prompt",
+        "start": 4933,
+        "end": 4985
+      },
+      {
+        "name": "api_tela_job_status",
+        "start": 4990,
+        "end": 4997
       },
       {
         "name": "api_generate_scene_video_tela",
-        "start": 4724,
-        "end": 4987
+        "start": 4999,
+        "end": 5358
       },
       {
         "name": "_load_tela_global_loras",
-        "start": 4990,
-        "end": 4999
+        "start": 5361,
+        "end": 5370
       },
       {
         "name": "_save_tela_global_loras",
-        "start": 5000,
-        "end": 5004
+        "start": 5371,
+        "end": 5375
       },
       {
         "name": "api_get_tela_global_loras",
-        "start": 5006,
-        "end": 5008
+        "start": 5377,
+        "end": 5379
       },
       {
         "name": "api_save_tela_global_loras",
-        "start": 5010,
-        "end": 5018
+        "start": 5381,
+        "end": 5389
       },
       {
         "name": "api_browse_tela_lora_file",
-        "start": 5020,
-        "end": 5071
+        "start": 5391,
+        "end": 5442
       },
       {
         "name": "_open_dialog",
-        "start": 5021,
-        "end": 5046
+        "start": 5392,
+        "end": 5417
       },
       {
         "name": "api_upload_scene_dropped_media",
-        "start": 5073,
-        "end": 5118
+        "start": 5444,
+        "end": 5489
       },
       {
         "name": "api_clear_vram",
-        "start": 5120,
-        "end": 5151
+        "start": 5491,
+        "end": 5523
       },
       {
         "name": "api_upload_scene_audio",
-        "start": 5153,
-        "end": 5199
+        "start": 5525,
+        "end": 5571
+      },
+      {
+        "name": "api_live_preview_sync",
+        "start": 5588,
+        "end": 5599
+      },
+      {
+        "name": "api_live_preview_sync_get",
+        "start": 5601,
+        "end": 5607
+      },
+      {
+        "name": "_get_lan_ipv4",
+        "start": 5608,
+        "end": 5619
+      },
+      {
+        "name": "api_preview_qr",
+        "start": 5621,
+        "end": 5652
       }
     ]
   },
@@ -1615,7 +1660,7 @@
     ]
   },
   "frontend/js/page_04.js": {
-    "total_lines": 8939,
+    "total_lines": 9376,
     "functions": [
       {
         "name": "applyDirectorModeDropdowns",
@@ -1840,1442 +1885,1537 @@
       {
         "name": "onProjectVersionChange",
         "start": 1193,
-        "end": 1252
+        "end": 1253
       },
       {
         "name": "getCombinedDirectorStyle",
-        "start": 1255,
-        "end": 1261
+        "start": 1256,
+        "end": 1262
       },
       {
         "name": "generateDirectorScript",
-        "start": 1263,
-        "end": 1316
+        "start": 1264,
+        "end": 1317
       },
       {
         "name": "activeChars",
-        "start": 1276,
-        "end": 1276
+        "start": 1277,
+        "end": 1277
       },
       {
         "name": "syncDOMToCurrentScriptData",
-        "start": 1318,
-        "end": 1364
+        "start": 1319,
+        "end": 1365
       },
       {
         "name": "updateFullVoiceoverBoxFromScenes",
-        "start": 1366,
-        "end": 1374
+        "start": 1367,
+        "end": 1375
       },
       {
         "name": "onVoiceoverSegmentInput",
-        "start": 1379,
-        "end": 1401
+        "start": 1380,
+        "end": 1402
       },
       {
         "name": "onVoiceoverSegmentPaste",
-        "start": 1403,
-        "end": 1448
+        "start": 1404,
+        "end": 1449
       },
       {
         "name": "pasted",
-        "start": 1404,
-        "end": 1404
+        "start": 1405,
+        "end": 1405
       },
       {
         "name": "openVoiceTagPopup",
-        "start": 1556,
-        "end": 1617
+        "start": 1557,
+        "end": 1618
       },
       {
         "name": "toggleVoiceTagExtraPanel",
-        "start": 1619,
-        "end": 1635
+        "start": 1620,
+        "end": 1636
       },
       {
         "name": "_voiceTagOutsideHandler",
-        "start": 1637,
-        "end": 1642
+        "start": 1638,
+        "end": 1643
       },
       {
         "name": "closeVoiceTagPopup",
-        "start": 1644,
-        "end": 1649
+        "start": 1645,
+        "end": 1650
       },
       {
         "name": "applyVoiceTag",
-        "start": 1651,
-        "end": 1688
+        "start": 1652,
+        "end": 1689
       },
       {
         "name": "addVoiceoverSegment",
-        "start": 1690,
-        "end": 1732
+        "start": 1691,
+        "end": 1733
       },
       {
         "name": "removeVoiceoverSegment",
-        "start": 1734,
-        "end": 1752
+        "start": 1735,
+        "end": 1753
       },
       {
         "name": "toggleGhostEcho",
-        "start": 1754,
-        "end": 1763
+        "start": 1755,
+        "end": 1764
       },
       {
         "name": "renderSceneVoiceoverSegments",
-        "start": 1765,
-        "end": 1856
+        "start": 1766,
+        "end": 1857
       },
       {
         "name": "applyOrientationLayoutToSceneCard",
-        "start": 1863,
-        "end": 1910
+        "start": 1864,
+        "end": 1911
       },
       {
         "name": "setGlobalVideoOrientation",
-        "start": 1913,
-        "end": 1925
+        "start": 1914,
+        "end": 1926
       },
       {
         "name": "setStoryboardPasteTarget",
-        "start": 1934,
-        "end": 1936
+        "start": 1935,
+        "end": 1937
       },
       {
         "name": "getIsLandscapeOrientation",
-        "start": 1938,
-        "end": 1943
+        "start": 1939,
+        "end": 1944
       },
       {
         "name": "ls",
-        "start": 1939,
-        "end": 1939
+        "start": 1940,
+        "end": 1940
       },
       {
         "name": "uploadDroppedMediaToScene",
-        "start": 1946,
-        "end": 1995
+        "start": 1947,
+        "end": 1996
       },
       {
         "name": "ext",
-        "start": 1956,
-        "end": 1956
+        "start": 1957,
+        "end": 1957
       },
       {
         "name": "applyImageToSceneSlot",
-        "start": 1997,
-        "end": 2025
+        "start": 1998,
+        "end": 2026
       },
       {
         "name": "clearSceneLastFrame",
-        "start": 2030,
-        "end": 2039
+        "start": 2031,
+        "end": 2040
       },
       {
         "name": "applyAudioFileToSceneMergedSlot",
-        "start": 2041,
-        "end": 2061
+        "start": 2042,
+        "end": 2062
       },
       {
         "name": "toggleSceneFirstLastMode",
-        "start": 2063,
-        "end": 2107
+        "start": 2064,
+        "end": 2108
       },
       {
         "name": "applyOrientationLayoutToSceneCard",
-        "start": 2108,
-        "end": 2116
+        "start": 2109,
+        "end": 2117
       },
       {
         "name": "setGlobalVideoOrientation",
-        "start": 2118,
-        "end": 2143
+        "start": 2119,
+        "end": 2144
       },
       {
         "name": "mode",
-        "start": 2119,
-        "end": 2119
+        "start": 2120,
+        "end": 2120
       },
       {
         "name": "enableDragOnSceneHistoryThumbs",
-        "start": 2149,
-        "end": 2165
+        "start": 2150,
+        "end": 2166
       },
       {
         "name": "handleSceneDropZone",
-        "start": 2167,
-        "end": 2188
+        "start": 2168,
+        "end": 2189
       },
       {
         "name": "clearAllDropOutlines",
-        "start": 2208,
-        "end": 2214
+        "start": 2209,
+        "end": 2215
       },
       {
         "name": "buildSceneLeftColumnHtml",
-        "start": 2330,
-        "end": 2401
+        "start": 2341,
+        "end": 2412
       },
       {
         "name": "safeMusicVal",
-        "start": 2331,
-        "end": 2331
+        "start": 2342,
+        "end": 2342
       },
       {
         "name": "buildSceneRightColumnHtml",
-        "start": 2407,
-        "end": 2436
+        "start": 2418,
+        "end": 2447
       },
       {
         "name": "rightColWidth",
-        "start": 2408,
-        "end": 2408
+        "start": 2419,
+        "end": 2419
       },
       {
         "name": "renderStoryboardScenes",
-        "start": 2441,
-        "end": 2608
+        "start": 2452,
+        "end": 2620
       },
       {
         "name": "autoJoinedVo",
-        "start": 2452,
-        "end": 2452
+        "start": 2463,
+        "end": 2463
       },
       {
         "name": "total",
-        "start": 2495,
-        "end": 2495
-      },
-      {
-        "name": "pullLastFrameBtn",
-        "start": 2502,
-        "end": 2502
-      },
-      {
-        "name": "insertBtnsHtml",
         "start": 2506,
         "end": 2506
       },
       {
+        "name": "pullLastFrameBtn",
+        "start": 2513,
+        "end": 2513
+      },
+      {
+        "name": "insertBtnsHtml",
+        "start": 2517,
+        "end": 2517
+      },
+      {
         "name": "useSbChecked",
-        "start": 2511,
-        "end": 2511
+        "start": 2522,
+        "end": 2522
       },
       {
         "name": "rightColWidth",
-        "start": 2583,
-        "end": 2583
+        "start": 2594,
+        "end": 2594
       },
       {
         "name": "analyzeSceneTimelines",
-        "start": 2614,
-        "end": 2652
+        "start": 2626,
+        "end": 2664
       },
       {
         "name": "parseTimelineRange",
-        "start": 2655,
-        "end": 2659
+        "start": 2667,
+        "end": 2671
       },
       {
         "name": "syncSceneDurationFromTimelines",
-        "start": 2663,
-        "end": 2685
+        "start": 2675,
+        "end": 2697
       },
       {
         "name": "renderSceneTimelines",
-        "start": 2687,
-        "end": 2720
+        "start": 2699,
+        "end": 2732
       },
       {
         "name": "updateTimelineTime",
-        "start": 2723,
-        "end": 2749
+        "start": 2735,
+        "end": 2761
       },
       {
         "name": "newNextEnd",
-        "start": 2740,
-        "end": 2740
+        "start": 2752,
+        "end": 2752
       },
       {
         "name": "addTimelineItem",
-        "start": 2752,
-        "end": 2769
+        "start": 2764,
+        "end": 2781
       },
       {
         "name": "moveTimelineItem",
-        "start": 2772,
-        "end": 2782
+        "start": 2784,
+        "end": 2794
       },
       {
         "name": "removeTimelineItem",
-        "start": 2785,
-        "end": 2813
+        "start": 2797,
+        "end": 2825
       },
       {
         "name": "newNextEnd",
-        "start": 2805,
-        "end": 2805
+        "start": 2817,
+        "end": 2817
       },
       {
         "name": "quickChat4",
-        "start": 2818,
-        "end": 2821
+        "start": 2830,
+        "end": 2833
       },
       {
         "name": "sendChatMessage4",
-        "start": 2823,
-        "end": 2892
+        "start": 2835,
+        "end": 2904
       },
       {
         "name": "attachedFile",
-        "start": 2827,
-        "end": 2827
+        "start": 2839,
+        "end": 2839
       },
       {
         "name": "highlightUpdatedPromptField",
-        "start": 2898,
-        "end": 2910
+        "start": 2910,
+        "end": 2922
       },
       {
         "name": "extractPromptUpdatesFromReply",
-        "start": 2912,
-        "end": 2974
+        "start": 2924,
+        "end": 2986
       },
       {
         "name": "raw",
-        "start": 2921,
-        "end": 2921
+        "start": 2933,
+        "end": 2933
       },
       {
         "name": "kindRaw",
-        "start": 2963,
-        "end": 2963
+        "start": 2975,
+        "end": 2975
       },
       {
         "name": "promptBody",
-        "start": 2964,
-        "end": 2964
+        "start": 2976,
+        "end": 2976
       },
       {
         "name": "stripPromptUpdateBlock",
-        "start": 2976,
-        "end": 2980
+        "start": 2988,
+        "end": 2992
       },
       {
         "name": "applyPromptUpdatesToUI",
-        "start": 2982,
-        "end": 3047
+        "start": 2994,
+        "end": 3059
       },
       {
         "name": "extractPromptUpdatesFromReply",
-        "start": 3049,
-        "end": 8939
+        "start": 3061,
+        "end": 9376
       },
       {
         "name": "raw",
-        "start": 3055,
-        "end": 3055
+        "start": 3067,
+        "end": 3067
       },
       {
         "name": "applyPromptUpdatesToUI",
-        "start": 3069,
-        "end": 3135
+        "start": 3081,
+        "end": 3147
       },
       {
         "name": "appendChatBubble4",
-        "start": 3137,
-        "end": 3145
+        "start": 3149,
+        "end": 3157
       },
       {
         "name": "applyChatScriptToStoryboard",
-        "start": 3147,
-        "end": 3176
+        "start": 3159,
+        "end": 3188
       },
       {
         "name": "genSceneImage",
-        "start": 3178,
-        "end": 3266
+        "start": 3190,
+        "end": 3279
       },
       {
         "name": "scObj",
-        "start": 3204,
-        "end": 3204
+        "start": 3216,
+        "end": 3216
       },
       {
         "name": "sbGridToSend",
-        "start": 3220,
-        "end": 3220
+        "start": 3232,
+        "end": 3232
       },
       {
         "name": "setSceneGeneratingUI",
-        "start": 3268,
-        "end": 3275
+        "start": 3281,
+        "end": 3288
       },
       {
         "name": "cancelSceneGeneration",
-        "start": 3277,
-        "end": 3307
+        "start": 3290,
+        "end": 3320
       },
       {
         "name": "renderSceneVideoHistory",
-        "start": 3309,
-        "end": 3354
+        "start": 3322,
+        "end": 3367
       },
       {
         "name": "isCurrent",
-        "start": 3322,
-        "end": 3322
+        "start": 3335,
+        "end": 3335
       },
       {
         "name": "selectHistoryVideoForScene",
-        "start": 3357,
-        "end": 3383
+        "start": 3370,
+        "end": 3396
       },
       {
         "name": "pullLastFrameFromPrevScene",
-        "start": 3386,
-        "end": 3529
+        "start": 3399,
+        "end": 3542
       },
       {
         "name": "loadFramePreview",
-        "start": 3444,
-        "end": 3451
+        "start": 3457,
+        "end": 3464
       },
       {
         "name": "runSceneAIQC",
-        "start": 3531,
-        "end": 3537
+        "start": 3544,
+        "end": 3550
       },
       {
         "name": "saveCurrentProject",
-        "start": 3539,
-        "end": 3611
+        "start": 3552,
+        "end": 3624
       },
       {
         "name": "combinedStyle",
-        "start": 3580,
-        "end": 3580
+        "start": 3593,
+        "end": 3593
+      },
+      {
+        "name": "pushLivePreviewState",
+        "start": 3630,
+        "end": 3652
+      },
+      {
+        "name": "scenes",
+        "start": 3634,
+        "end": 3634
+      },
+      {
+        "name": "openPreviewQrModal",
+        "start": 3655,
+        "end": 3690
+      },
+      {
+        "name": "mountFloatingSaveBtnAfterSocial",
+        "start": 3692,
+        "end": 3749
+      },
+      {
+        "name": "updateVisibility",
+        "start": 3736,
+        "end": 3741
       },
       {
         "name": "loadCharactersGallery",
-        "start": 3613,
-        "end": 3619
+        "start": 3756,
+        "end": 3762
       },
       {
         "name": "openAddCharacterModal",
-        "start": 3621,
-        "end": 3626
+        "start": 3764,
+        "end": 3769
       },
       {
         "name": "openNewCharacterModal",
-        "start": 3628,
-        "end": 3630
+        "start": 3771,
+        "end": 3773
       },
       {
         "name": "renderSelectedChips",
-        "start": 3634,
-        "end": 3677
+        "start": 3777,
+        "end": 3820
       },
       {
         "name": "removeSelectedAsset",
-        "start": 3679,
-        "end": 3685
+        "start": 3822,
+        "end": 3828
       },
       {
         "name": "openAssetPickerModal",
-        "start": 3687,
-        "end": 3804
+        "start": 3830,
+        "end": 3947
       },
       {
         "name": "isChecked",
-        "start": 3731,
-        "end": 3737
+        "start": 3874,
+        "end": 3880
       },
       {
         "name": "renderGrid",
-        "start": 3739,
-        "end": 3753
+        "start": 3882,
+        "end": 3896
       },
       {
         "name": "bindCardClicks",
-        "start": 3768,
-        "end": 3794
+        "start": 3911,
+        "end": 3937
       },
       {
         "name": "closeAddCharacterModal",
-        "start": 3806,
-        "end": 3808
+        "start": 3949,
+        "end": 3951
       },
       {
         "name": "saveNewCharacter",
-        "start": 3810,
-        "end": 3837
+        "start": 3953,
+        "end": 3980
       },
       {
         "name": "sendVoiceoverToF5TTS",
-        "start": 3839,
-        "end": 3844
+        "start": 3982,
+        "end": 3987
       },
       {
         "name": "regenerateSuggestedCharacter",
-        "start": 3848,
-        "end": 3877
+        "start": 3991,
+        "end": 4020
       },
       {
         "name": "acceptAndSaveSuggestedChar",
-        "start": 3879,
-        "end": 3903
+        "start": 4022,
+        "end": 4046
       },
       {
         "name": "showAndGenerateSuggestedCharacter",
-        "start": 3905,
-        "end": 3920
-      },
-      {
-        "name": "defaultName",
-        "start": 3911,
-        "end": 3911
-      },
-      {
-        "name": "defaultDesc",
-        "start": 3912,
-        "end": 3912
-      },
-      {
-        "name": "loadSavedProjectsList",
-        "start": 3924,
-        "end": 3961
-      },
-      {
-        "name": "selectSavedProject",
-        "start": 3963,
-        "end": 3989
-      },
-      {
-        "name": "syncOrientationButton",
-        "start": 3995,
-        "end": 4011
-      },
-      {
-        "name": "cleanOri",
-        "start": 3997,
-        "end": 3997
-      },
-      {
-        "name": "openSceneRefModal",
-        "start": 4013,
-        "end": 4039
-      },
-      {
-        "name": "renderSceneRefModalUI",
-        "start": 4041,
-        "end": 4091
-      },
-      {
-        "name": "buildGroup",
-        "start": 4050,
+        "start": 4048,
         "end": 4063
       },
       {
-        "name": "bodyContent",
-        "start": 4075,
-        "end": 4075
+        "name": "defaultName",
+        "start": 4054,
+        "end": 4054
       },
       {
-        "name": "toggleSceneSingleRef",
-        "start": 4093,
+        "name": "defaultDesc",
+        "start": 4055,
+        "end": 4055
+      },
+      {
+        "name": "loadSavedProjectsList",
+        "start": 4067,
         "end": 4104
       },
       {
-        "name": "clearSceneSingleRefs",
+        "name": "selectSavedProject",
         "start": 4106,
-        "end": 4109
+        "end": 4133
+      },
+      {
+        "name": "syncOrientationButton",
+        "start": 4139,
+        "end": 4155
+      },
+      {
+        "name": "cleanOri",
+        "start": 4141,
+        "end": 4141
+      },
+      {
+        "name": "openSceneRefModal",
+        "start": 4157,
+        "end": 4183
+      },
+      {
+        "name": "renderSceneRefModalUI",
+        "start": 4185,
+        "end": 4235
+      },
+      {
+        "name": "buildGroup",
+        "start": 4194,
+        "end": 4207
+      },
+      {
+        "name": "bodyContent",
+        "start": 4219,
+        "end": 4219
+      },
+      {
+        "name": "toggleSceneSingleRef",
+        "start": 4237,
+        "end": 4248
+      },
+      {
+        "name": "clearSceneSingleRefs",
+        "start": 4250,
+        "end": 4253
       },
       {
         "name": "saveSceneSingleRefs",
-        "start": 4111,
-        "end": 4121
+        "start": 4255,
+        "end": 4265
       },
       {
         "name": "generateStoryboardGridImage",
-        "start": 4123,
-        "end": 4181
+        "start": 4267,
+        "end": 4325
       },
       {
         "name": "renderSceneImageHistory",
-        "start": 4183,
-        "end": 4217
+        "start": 4327,
+        "end": 4361
       },
       {
         "name": "isCurrent",
-        "start": 4196,
-        "end": 4196
+        "start": 4340,
+        "end": 4340
       },
       {
         "name": "width_val",
-        "start": 4200,
-        "end": 4200
+        "start": 4344,
+        "end": 4344
       },
       {
         "name": "height_val",
-        "start": 4201,
-        "end": 4201
+        "start": 4345,
+        "end": 4345
       },
       {
         "name": "deleteHistoryImageForScene",
-        "start": 4219,
-        "end": 4270
+        "start": 4363,
+        "end": 4414
       },
       {
         "name": "wasCurrent",
-        "start": 4229,
-        "end": 4229
+        "start": 4373,
+        "end": 4373
       },
       {
         "name": "isLandscape",
-        "start": 4258,
-        "end": 4258
+        "start": 4402,
+        "end": 4402
       },
       {
         "name": "selectHistoryImageForScene",
-        "start": 4273,
-        "end": 4293
+        "start": 4417,
+        "end": 4437
       },
       {
         "name": "insertSceneAt",
-        "start": 4295,
-        "end": 4319
+        "start": 4439,
+        "end": 4463
       },
       {
         "name": "deleteSceneAt",
-        "start": 4321,
-        "end": 4330
+        "start": 4465,
+        "end": 4474
       },
       {
         "name": "initDirectorStopwatchWidget",
-        "start": 4338,
-        "end": 4371
+        "start": 4482,
+        "end": 4515
       },
       {
         "name": "toggleDirectorStopwatchPanel",
-        "start": 4373,
-        "end": 4379
+        "start": 4517,
+        "end": 4523
       },
       {
         "name": "isHidden",
-        "start": 4376,
-        "end": 4376
+        "start": 4520,
+        "end": 4520
       },
       {
         "name": "refreshStopwatchSceneOptions",
-        "start": 4381,
-        "end": 4392
+        "start": 4525,
+        "end": 4536
       },
       {
         "name": "count",
-        "start": 4384,
-        "end": 4384
+        "start": 4528,
+        "end": 4528
       },
       {
         "name": "swStartStop",
-        "start": 4394,
-        "end": 4413
+        "start": 4538,
+        "end": 4557
       },
       {
         "name": "swRecordLap",
-        "start": 4415,
-        "end": 4422
+        "start": 4559,
+        "end": 4566
       },
       {
         "name": "swReset",
-        "start": 4424,
-        "end": 4439
+        "start": 4568,
+        "end": 4583
       },
       {
         "name": "renderStopwatchLaps",
-        "start": 4441,
-        "end": 4453
+        "start": 4585,
+        "end": 4597
       },
       {
         "name": "swApplyCurrentToScene",
-        "start": 4455,
-        "end": 4461
+        "start": 4599,
+        "end": 4605
       },
       {
         "name": "applySecondsToScene",
-        "start": 4463,
-        "end": 4470
+        "start": 4607,
+        "end": 4614
       },
       {
         "name": "generateFullClipMusic",
-        "start": 4474,
-        "end": 4518
+        "start": 4618,
+        "end": 4662
       },
       {
         "name": "generateSceneMusic",
-        "start": 4520,
-        "end": 4559
+        "start": 4664,
+        "end": 4703
       },
       {
         "name": "showSceneShimmerPlaceholder",
-        "start": 4561,
-        "end": 4577
+        "start": 4705,
+        "end": 4721
       },
       {
         "name": "updateSceneShimmerPct",
-        "start": 4579,
-        "end": 4585
+        "start": 4723,
+        "end": 4729
       },
       {
         "name": "showSceneVideoShimmerPlaceholder",
-        "start": 4587,
-        "end": 4603
+        "start": 4731,
+        "end": 4747
       },
       {
         "name": "setScenePreviewProgressBadge",
-        "start": 4605,
-        "end": 4641
+        "start": 4749,
+        "end": 4785
       },
       {
         "name": "removeScenePreviewProgressBadge",
-        "start": 4644,
-        "end": 4659
+        "start": 4788,
+        "end": 4803
       },
       {
         "name": "getSceneFirstFrameSrc",
-        "start": 4662,
-        "end": 4693
+        "start": 4806,
+        "end": 4837
       },
       {
         "name": "updateSceneFirstFrameProgress",
-        "start": 4695,
-        "end": 4745
+        "start": 4839,
+        "end": 4889
       },
       {
         "name": "blurPx",
-        "start": 4733,
-        "end": 4733
+        "start": 4877,
+        "end": 4877
       },
       {
         "name": "brightness",
-        "start": 4734,
-        "end": 4734
+        "start": 4878,
+        "end": 4878
       },
       {
         "name": "contrast",
-        "start": 4735,
-        "end": 4735
+        "start": 4879,
+        "end": 4879
       },
       {
         "name": "scaleVal",
-        "start": 4736,
-        "end": 4736
+        "start": 4880,
+        "end": 4880
       },
       {
         "name": "generateSceneVoiceover",
-        "start": 4747,
-        "end": 4840
+        "start": 4891,
+        "end": 4984
       },
       {
         "name": "voText",
-        "start": 4757,
-        "end": 4757
+        "start": 4901,
+        "end": 4901
       },
       {
         "name": "isRandomVoice",
-        "start": 4765,
-        "end": 4765
+        "start": 4909,
+        "end": 4909
       },
       {
         "name": "decodeAudioBufferFromUrl",
-        "start": 4842,
-        "end": 4848
+        "start": 4986,
+        "end": 4992
       },
       {
         "name": "encodeAudioBufferToWavBlob",
-        "start": 4850,
-        "end": 4897
+        "start": 4994,
+        "end": 5041
       },
       {
         "name": "writeString",
-        "start": 4860,
-        "end": 4864
+        "start": 5004,
+        "end": 5008
       },
       {
         "name": "concatAudioBuffers",
-        "start": 4899,
-        "end": 4925
+        "start": 5043,
+        "end": 5069
       },
       {
         "name": "_promptMergeAudioDelayOptions",
-        "start": 4927,
-        "end": 4973
+        "start": 5071,
+        "end": 5117
       },
       {
         "name": "cleanup",
-        "start": 4960,
-        "end": 4963
+        "start": 5104,
+        "end": 5107
       },
       {
         "name": "mergeSceneVoiceoverSegments",
-        "start": 4975,
-        "end": 5123
+        "start": 5119,
+        "end": 5267
       },
       {
         "name": "generateAllSceneVoiceoverSegments",
-        "start": 5125,
-        "end": 5142
+        "start": 5269,
+        "end": 5286
       },
       {
         "name": "txt",
-        "start": 5135,
-        "end": 5135
+        "start": 5279,
+        "end": 5279
       },
       {
         "name": "getAllVoiceHistoryChipsForScene",
-        "start": 5144,
-        "end": 5180
+        "start": 5288,
+        "end": 5324
       },
       {
         "name": "renderSceneVoiceHistory",
-        "start": 5182,
-        "end": 5250
+        "start": 5326,
+        "end": 5394
       },
       {
         "name": "isPlayingInBottomPlayer",
-        "start": 5210,
-        "end": 5210
+        "start": 5354,
+        "end": 5354
       },
       {
         "name": "deleteHistoryVoiceForScene",
-        "start": 5252,
-        "end": 5294
+        "start": 5396,
+        "end": 5438
       },
       {
         "name": "targetSeg",
-        "start": 5257,
-        "end": 5257
+        "start": 5401,
+        "end": 5401
       },
       {
         "name": "wasSelectedInScene",
-        "start": 5270,
-        "end": 5270
+        "start": 5414,
+        "end": 5414
       },
       {
         "name": "selectHistoryVoiceForScene",
-        "start": 5296,
-        "end": 5320
+        "start": 5440,
+        "end": 5464
       },
       {
         "name": "targetSeg",
-        "start": 5301,
-        "end": 5301
+        "start": 5445,
+        "end": 5445
       },
       {
         "name": "getSafeComfyHttpBase",
-        "start": 5334,
-        "end": 5339
+        "start": 5480,
+        "end": 5485
       },
       {
         "name": "resolveMediaUrlForPage04",
-        "start": 5341,
-        "end": 5347
+        "start": 5487,
+        "end": 5493
       },
       {
         "name": "ensureVideoGenSettingsModal",
-        "start": 5350,
-        "end": 5551
+        "start": 5496,
+        "end": 5708
+      },
+      {
+        "name": "syncAudioMixPercentToPrompt",
+        "start": 5711,
+        "end": 5728
       },
       {
         "name": "selectVideoGenVoiceMode",
-        "start": 5553,
-        "end": 5672
+        "start": 5730,
+        "end": 5860
       },
       {
         "name": "mixVal",
-        "start": 5559,
-        "end": 5559
+        "start": 5736,
+        "end": 5736
+      },
+      {
+        "name": "sourcePrompt",
+        "start": 5812,
+        "end": 5812
       },
       {
         "name": "newPrompt",
-        "start": 5654,
-        "end": 5654
+        "start": 5840,
+        "end": 5840
       },
       {
-        "name": "closeVideoGenSettingsModal",
-        "start": 5675,
-        "end": 5678
-      },
-      {
-        "name": "populateVideoGenAssetDropdowns",
-        "start": 5680,
-        "end": 5741
-      },
-      {
-        "name": "generateEnglishTimelinePromptInModal",
-        "start": 5743,
-        "end": 5817
-      },
-      {
-        "name": "basePrompt",
-        "start": 5758,
-        "end": 5758
-      },
-      {
-        "name": "finalEnPrompt",
-        "start": 5789,
-        "end": 5789
-      },
-      {
-        "name": "applyVideoGenModalOrientation",
-        "start": 5819,
-        "end": 5841
-      },
-      {
-        "name": "orientation",
-        "start": 5820,
-        "end": 5820
-      },
-      {
-        "name": "loadAndRenderTelaGlobalLoras",
-        "start": 5845,
-        "end": 5861
-      },
-      {
-        "name": "renderTelaGlobalLorasUI",
+        "name": "runQwenPromptAudit",
         "start": 5863,
-        "end": 5897
-      },
-      {
-        "name": "syncTelaGlobalLorasToBackend",
-        "start": 5899,
-        "end": 5910
-      },
-      {
-        "name": "browseAndAddTelaGlobalLora",
-        "start": 5912,
-        "end": 5939
-      },
-      {
-        "name": "toggleTelaGlobalLoraItem",
-        "start": 5941,
-        "end": 5945
-      },
-      {
-        "name": "updateTelaGlobalLoraStrength",
-        "start": 5947,
-        "end": 5952
-      },
-      {
-        "name": "removeTelaGlobalLoraItem",
-        "start": 5954,
-        "end": 5959
-      },
-      {
-        "name": "openVideoGenSettingsModal",
-        "start": 5961,
-        "end": 6199
-      },
-      {
-        "name": "scObj",
-        "start": 5965,
-        "end": 5965
-      },
-      {
-        "name": "getAudioRealSrc",
-        "start": 6011,
-        "end": 6011
-      },
-      {
-        "name": "importedAudioFile",
-        "start": 6035,
-        "end": 6035
-      },
-      {
-        "name": "importedAudioUrl",
-        "start": 6036,
-        "end": 6036
-      },
-      {
-        "name": "extractRealFilename",
-        "start": 6043,
-        "end": 6053
-      },
-      {
-        "name": "effectiveVoiceMode",
-        "start": 6062,
-        "end": 6062
-      },
-      {
-        "name": "defaultVoiceMode",
-        "start": 6100,
-        "end": 6100
-      },
-      {
-        "name": "quickChars",
-        "start": 6122,
-        "end": 6122
-      },
-      {
-        "name": "dbChars",
-        "start": 6123,
-        "end": 6123
-      },
-      {
-        "name": "quickProds",
-        "start": 6138,
-        "end": 6138
-      },
-      {
-        "name": "dbProds",
-        "start": 6139,
-        "end": 6139
-      },
-      {
-        "name": "applyVoiceModePromptSuffixes",
-        "start": 6204,
-        "end": 6240
-      },
-      {
-        "name": "mode",
-        "start": 6205,
-        "end": 6205
-      },
-      {
-        "name": "stripOld",
-        "start": 6207,
-        "end": 6207
-      },
-      {
-        "name": "neg",
-        "start": 6219,
-        "end": 6219
-      },
-      {
-        "name": "executeGenerateSceneVideoTela",
-        "start": 6242,
-        "end": 6345
-      },
-      {
-        "name": "startImgFilename",
-        "start": 6246,
-        "end": 6246
-      },
-      {
-        "name": "subjectPromptRaw",
-        "start": 6252,
-        "end": 6252
-      },
-      {
-        "name": "negPromptRaw",
-        "start": 6253,
-        "end": 6253
-      },
-      {
-        "name": "speechText",
-        "start": 6254,
-        "end": 6254
-      },
-      {
-        "name": "seedVal",
-        "start": 6257,
-        "end": 6257
-      },
-      {
-        "name": "sendAudioFilename",
-        "start": 6289,
-        "end": 6289
-      },
-      {
-        "name": "confirmAndRunSceneVideoGen",
-        "start": 6347,
-        "end": 6552
-      },
-      {
-        "name": "scObj",
-        "start": 6351,
-        "end": 6351
-      },
-      {
-        "name": "negPromptValRaw",
-        "start": 6413,
-        "end": 6413
-      },
-      {
-        "name": "orientationVal",
-        "start": 6420,
-        "end": 6420
-      },
-      {
-        "name": "startImageFilename",
-        "start": 6424,
-        "end": 6424
-      },
-      {
-        "name": "activeAudioFilename",
-        "start": 6426,
-        "end": 6426
-      },
-      {
-        "name": "sendAudioFilename",
-        "start": 6440,
-        "end": 6440
-      },
-      {
-        "name": "activeExtraLoras",
-        "start": 6449,
-        "end": 6449
-      },
-      {
-        "name": "genSceneVideo",
-        "start": 6555,
-        "end": 6557
-      },
-      {
-        "name": "syncProjectStatusDropdown",
-        "start": 6560,
-        "end": 6580
-      },
-      {
-        "name": "onChangeProjectStatus",
-        "start": 6583,
-        "end": 6613
-      },
-      {
-        "name": "bindAllAssetZones",
-        "start": 6626,
-        "end": 6691
-      },
-      {
-        "name": "handleQuickAssetUpload",
-        "start": 6717,
-        "end": 6752
-      },
-      {
-        "name": "baseUrl",
-        "start": 6737,
-        "end": 6737
-      },
-      {
-        "name": "createQuickAssetCardUI",
-        "start": 6753,
-        "end": 6819
-      },
-      {
-        "name": "updateQuickAssetMetaInScriptData",
-        "start": 6821,
-        "end": 6825
-      },
-      {
-        "name": "syncQuickAssetToProjectAndScenes",
-        "start": 6827,
-        "end": 6891
-      },
-      {
-        "name": "restoreSavedQuickAssetsFromProject",
-        "start": 6893,
-        "end": 6917
-      },
-      {
-        "name": "escapeHtml",
-        "start": 6933,
-        "end": 6940
-      },
-      {
-        "name": "getQuickAssetsInPage04",
-        "start": 6942,
-        "end": 6955
-      },
-      {
-        "name": "makeMediaDraggable",
-        "start": 6961,
-        "end": 7045
-      },
-      {
-        "name": "updateDur",
-        "start": 7014,
-        "end": 7018
-      },
-      {
-        "name": "applyChatReplyToPromptFields",
-        "start": 7063,
-        "end": 7201
-      },
-      {
-        "name": "body",
-        "start": 7075,
-        "end": 7075
-      },
-      {
-        "name": "flushQuote",
-        "start": 7127,
-        "end": 7148
-      },
-      {
-        "name": "ctx",
-        "start": 7139,
-        "end": 7139
-      },
-      {
-        "name": "target",
-        "start": 7140,
-        "end": 7140
-      },
-      {
-        "name": "qScene",
-        "start": 7143,
-        "end": 7143
-      },
-      {
-        "name": "idx",
-        "start": 7170,
-        "end": 7170
-      },
-      {
-        "name": "injectExternalAIToolbar",
-        "start": 7222,
-        "end": 7287
-      },
-      {
-        "name": "exportDirectorBundleZip",
-        "start": 7296,
-        "end": 7361
-      },
-      {
-        "name": "found",
-        "start": 7308,
-        "end": 7308
-      },
-      {
-        "name": "activeChars",
-        "start": 7312,
-        "end": 7312
-      },
-      {
-        "name": "activeProds",
-        "start": 7315,
-        "end": 7315
-      },
-      {
-        "name": "charFilename",
-        "start": 7319,
-        "end": 7319
-      },
-      {
-        "name": "showChatGPTExportModal",
-        "start": 7363,
-        "end": 7406
-      },
-      {
-        "name": "filesListStr",
-        "start": 7372,
-        "end": 7372
-      },
-      {
-        "name": "copyExportedChatGPTPrompt",
-        "start": 7407,
-        "end": 7417
-      },
-      {
-        "name": "openExternalAIOnRightScreen",
-        "start": 7419,
-        "end": 7461
-      },
-      {
-        "name": "handleImportGeminiBundleZip",
-        "start": 7463,
-        "end": 7602
-      },
-      {
-        "name": "oldScenes",
-        "start": 7499,
-        "end": 7499
-      },
-      {
-        "name": "totalScenes",
-        "start": 7592,
-        "end": 7592
-      },
-      {
-        "name": "forceApplyStoryboardOrientation",
-        "start": 7614,
-        "end": 7685
-      },
-      {
-        "name": "cleanMode",
-        "start": 7615,
-        "end": 7615
-      },
-      {
-        "name": "oc",
-        "start": 7624,
-        "end": 7624
-      },
-      {
-        "name": "saved",
-        "start": 7699,
-        "end": 7699
-      },
-      {
-        "name": "extractFilenameFromUrl",
-        "start": 7712,
-        "end": 7722
-      },
-      {
-        "name": "attachLastFrameButtonsToGallery",
-        "start": 7724,
-        "end": 7815
-      },
-      {
-        "name": "getThumbInfo",
-        "start": 7739,
-        "end": 7746
-      },
-      {
-        "name": "fname",
-        "start": 7742,
-        "end": 7742
-      },
-      {
-        "name": "startObserve",
-        "start": 7821,
-        "end": 7825
-      },
-      {
-        "name": "ensureSceneImageEditModal",
-        "start": 7872,
-        "end": 7997
-      },
-      {
-        "name": "applySceneEditModalCompareLayout",
-        "start": 7999,
-        "end": 8047
-      },
-      {
-        "name": "isLandscape",
-        "start": 8000,
-        "end": 8000
-      },
-      {
-        "name": "openSceneImageEditModal",
-        "start": 8049,
-        "end": 8093
-      },
-      {
-        "name": "cancelSceneImageEditGeneration",
-        "start": 8095,
-        "end": 8114
-      },
-      {
-        "name": "closeSceneImageEditModal",
-        "start": 8116,
-        "end": 8119
-      },
-      {
-        "name": "appendSceneEditChip",
-        "start": 8121,
-        "end": 8127
-      },
-      {
-        "name": "handleSceneEditRefSelect",
-        "start": 8129,
-        "end": 8138
-      },
-      {
-        "name": "handleSceneEditRefDrop",
-        "start": 8140,
-        "end": 8149
-      },
-      {
-        "name": "clearSceneEditRefFile",
-        "start": 8151,
-        "end": 8161
-      },
-      {
-        "name": "submitSceneImageEditWithQwen",
-        "start": 8163,
-        "end": 8262
+        "end": 5915
       },
       {
         "name": "promptText",
-        "start": 8167,
-        "end": 8167
+        "start": 5868,
+        "end": 5868
       },
       {
-        "name": "confirmApplyEditedSceneImage",
-        "start": 8264,
-        "end": 8291
+        "name": "rewriteConflictingSentence",
+        "start": 5918,
+        "end": 5948
       },
       {
-        "name": "useEditedImageAsNextBase",
-        "start": 8292,
-        "end": 8344
+        "name": "descMatch",
+        "start": 5937,
+        "end": 5937
       },
       {
-        "name": "hideMenu",
-        "start": 8384,
-        "end": 8384
+        "name": "rewritten",
+        "start": 5938,
+        "end": 5938
       },
       {
-        "name": "posX",
+        "name": "restoreOriginalPromptInModal",
+        "start": 5951,
+        "end": 5959
+      },
+      {
+        "name": "getVideoGenForbiddenWords",
+        "start": 5962,
+        "end": 5970
+      },
+      {
+        "name": "checkVideoGenForbiddenWords",
+        "start": 5973,
+        "end": 6066
+      },
+      {
+        "name": "mode",
+        "start": 6019,
+        "end": 6019
+      },
+      {
+        "name": "removeVideoGenForbiddenWordsFromPrompt",
+        "start": 6069,
+        "end": 6082
+      },
+      {
+        "name": "mode",
+        "start": 6072,
+        "end": 6072
+      },
+      {
+        "name": "closeVideoGenSettingsModal",
+        "start": 6084,
+        "end": 6089
+      },
+      {
+        "name": "populateVideoGenAssetDropdowns",
+        "start": 6091,
+        "end": 6152
+      },
+      {
+        "name": "generateEnglishTimelinePromptInModal",
+        "start": 6154,
+        "end": 6229
+      },
+      {
+        "name": "basePrompt",
+        "start": 6169,
+        "end": 6169
+      },
+      {
+        "name": "finalEnPrompt",
+        "start": 6200,
+        "end": 6200
+      },
+      {
+        "name": "applyVideoGenModalOrientation",
+        "start": 6231,
+        "end": 6253
+      },
+      {
+        "name": "orientation",
+        "start": 6232,
+        "end": 6232
+      },
+      {
+        "name": "loadAndRenderTelaGlobalLoras",
+        "start": 6257,
+        "end": 6273
+      },
+      {
+        "name": "renderTelaGlobalLorasUI",
+        "start": 6275,
+        "end": 6309
+      },
+      {
+        "name": "syncTelaGlobalLorasToBackend",
+        "start": 6311,
+        "end": 6322
+      },
+      {
+        "name": "browseAndAddTelaGlobalLora",
+        "start": 6324,
+        "end": 6351
+      },
+      {
+        "name": "toggleTelaGlobalLoraItem",
+        "start": 6353,
+        "end": 6357
+      },
+      {
+        "name": "updateTelaGlobalLoraStrength",
+        "start": 6359,
+        "end": 6364
+      },
+      {
+        "name": "removeTelaGlobalLoraItem",
+        "start": 6366,
+        "end": 6371
+      },
+      {
+        "name": "openVideoGenSettingsModal",
+        "start": 6373,
+        "end": 6618
+      },
+      {
+        "name": "scObj",
+        "start": 6377,
+        "end": 6377
+      },
+      {
+        "name": "getAudioRealSrc",
+        "start": 6423,
+        "end": 6423
+      },
+      {
+        "name": "importedAudioFile",
+        "start": 6447,
+        "end": 6447
+      },
+      {
+        "name": "importedAudioUrl",
+        "start": 6448,
+        "end": 6448
+      },
+      {
+        "name": "extractRealFilename",
+        "start": 6455,
+        "end": 6465
+      },
+      {
+        "name": "effectiveVoiceMode",
+        "start": 6474,
+        "end": 6474
+      },
+      {
+        "name": "defaultVoiceMode",
+        "start": 6512,
+        "end": 6512
+      },
+      {
+        "name": "initialPrompt",
+        "start": 6519,
+        "end": 6519
+      },
+      {
+        "name": "quickChars",
+        "start": 6543,
+        "end": 6543
+      },
+      {
+        "name": "dbChars",
+        "start": 6544,
+        "end": 6544
+      },
+      {
+        "name": "quickProds",
+        "start": 6559,
+        "end": 6559
+      },
+      {
+        "name": "dbProds",
+        "start": 6560,
+        "end": 6560
+      },
+      {
+        "name": "applyVoiceModePromptSuffixes",
+        "start": 6623,
+        "end": 6659
+      },
+      {
+        "name": "mode",
+        "start": 6624,
+        "end": 6624
+      },
+      {
+        "name": "stripOld",
+        "start": 6626,
+        "end": 6626
+      },
+      {
+        "name": "neg",
+        "start": 6638,
+        "end": 6638
+      },
+      {
+        "name": "executeGenerateSceneVideoTela",
+        "start": 6661,
+        "end": 6782
+      },
+      {
+        "name": "startImgFilename",
+        "start": 6665,
+        "end": 6665
+      },
+      {
+        "name": "subjectPromptRaw",
+        "start": 6671,
+        "end": 6671
+      },
+      {
+        "name": "negPromptRaw",
+        "start": 6672,
+        "end": 6672
+      },
+      {
+        "name": "speechText",
+        "start": 6673,
+        "end": 6673
+      },
+      {
+        "name": "seedVal",
+        "start": 6676,
+        "end": 6676
+      },
+      {
+        "name": "sendAudioFilename",
+        "start": 6708,
+        "end": 6708
+      },
+      {
+        "name": "confirmAndRunSceneVideoGen",
+        "start": 6784,
+        "end": 6989
+      },
+      {
+        "name": "scObj",
+        "start": 6788,
+        "end": 6788
+      },
+      {
+        "name": "negPromptValRaw",
+        "start": 6846,
+        "end": 6846
+      },
+      {
+        "name": "orientationVal",
+        "start": 6853,
+        "end": 6853
+      },
+      {
+        "name": "startImageFilename",
+        "start": 6857,
+        "end": 6857
+      },
+      {
+        "name": "activeAudioFilename",
+        "start": 6859,
+        "end": 6859
+      },
+      {
+        "name": "sendAudioFilename",
+        "start": 6876,
+        "end": 6876
+      },
+      {
+        "name": "activeExtraLoras",
+        "start": 6885,
+        "end": 6885
+      },
+      {
+        "name": "genSceneVideo",
+        "start": 6992,
+        "end": 6994
+      },
+      {
+        "name": "syncProjectStatusDropdown",
+        "start": 6997,
+        "end": 7017
+      },
+      {
+        "name": "onChangeProjectStatus",
+        "start": 7020,
+        "end": 7050
+      },
+      {
+        "name": "bindAllAssetZones",
+        "start": 7063,
+        "end": 7128
+      },
+      {
+        "name": "handleQuickAssetUpload",
+        "start": 7154,
+        "end": 7189
+      },
+      {
+        "name": "baseUrl",
+        "start": 7174,
+        "end": 7174
+      },
+      {
+        "name": "createQuickAssetCardUI",
+        "start": 7190,
+        "end": 7256
+      },
+      {
+        "name": "updateQuickAssetMetaInScriptData",
+        "start": 7258,
+        "end": 7262
+      },
+      {
+        "name": "syncQuickAssetToProjectAndScenes",
+        "start": 7264,
+        "end": 7328
+      },
+      {
+        "name": "restoreSavedQuickAssetsFromProject",
+        "start": 7330,
+        "end": 7354
+      },
+      {
+        "name": "escapeHtml",
+        "start": 7370,
+        "end": 7377
+      },
+      {
+        "name": "getQuickAssetsInPage04",
+        "start": 7379,
+        "end": 7392
+      },
+      {
+        "name": "makeMediaDraggable",
+        "start": 7398,
+        "end": 7482
+      },
+      {
+        "name": "updateDur",
+        "start": 7451,
+        "end": 7455
+      },
+      {
+        "name": "applyChatReplyToPromptFields",
+        "start": 7500,
+        "end": 7638
+      },
+      {
+        "name": "body",
+        "start": 7512,
+        "end": 7512
+      },
+      {
+        "name": "flushQuote",
+        "start": 7564,
+        "end": 7585
+      },
+      {
+        "name": "ctx",
+        "start": 7576,
+        "end": 7576
+      },
+      {
+        "name": "target",
+        "start": 7577,
+        "end": 7577
+      },
+      {
+        "name": "qScene",
+        "start": 7580,
+        "end": 7580
+      },
+      {
+        "name": "idx",
+        "start": 7607,
+        "end": 7607
+      },
+      {
+        "name": "injectExternalAIToolbar",
+        "start": 7659,
+        "end": 7724
+      },
+      {
+        "name": "exportDirectorBundleZip",
+        "start": 7733,
+        "end": 7798
+      },
+      {
+        "name": "found",
+        "start": 7745,
+        "end": 7745
+      },
+      {
+        "name": "activeChars",
+        "start": 7749,
+        "end": 7749
+      },
+      {
+        "name": "activeProds",
+        "start": 7752,
+        "end": 7752
+      },
+      {
+        "name": "charFilename",
+        "start": 7756,
+        "end": 7756
+      },
+      {
+        "name": "showChatGPTExportModal",
+        "start": 7800,
+        "end": 7843
+      },
+      {
+        "name": "filesListStr",
+        "start": 7809,
+        "end": 7809
+      },
+      {
+        "name": "copyExportedChatGPTPrompt",
+        "start": 7844,
+        "end": 7854
+      },
+      {
+        "name": "openExternalAIOnRightScreen",
+        "start": 7856,
+        "end": 7898
+      },
+      {
+        "name": "handleImportGeminiBundleZip",
+        "start": 7900,
+        "end": 8039
+      },
+      {
+        "name": "oldScenes",
+        "start": 7936,
+        "end": 7936
+      },
+      {
+        "name": "totalScenes",
+        "start": 8029,
+        "end": 8029
+      },
+      {
+        "name": "forceApplyStoryboardOrientation",
+        "start": 8051,
+        "end": 8122
+      },
+      {
+        "name": "cleanMode",
+        "start": 8052,
+        "end": 8052
+      },
+      {
+        "name": "oc",
+        "start": 8061,
+        "end": 8061
+      },
+      {
+        "name": "saved",
+        "start": 8136,
+        "end": 8136
+      },
+      {
+        "name": "extractFilenameFromUrl",
+        "start": 8149,
+        "end": 8159
+      },
+      {
+        "name": "attachLastFrameButtonsToGallery",
+        "start": 8161,
+        "end": 8252
+      },
+      {
+        "name": "getThumbInfo",
+        "start": 8176,
+        "end": 8183
+      },
+      {
+        "name": "fname",
+        "start": 8179,
+        "end": 8179
+      },
+      {
+        "name": "startObserve",
+        "start": 8258,
+        "end": 8262
+      },
+      {
+        "name": "ensureSceneImageEditModal",
+        "start": 8309,
+        "end": 8434
+      },
+      {
+        "name": "applySceneEditModalCompareLayout",
+        "start": 8436,
+        "end": 8484
+      },
+      {
+        "name": "isLandscape",
         "start": 8437,
         "end": 8437
       },
       {
+        "name": "openSceneImageEditModal",
+        "start": 8486,
+        "end": 8530
+      },
+      {
+        "name": "cancelSceneImageEditGeneration",
+        "start": 8532,
+        "end": 8551
+      },
+      {
+        "name": "closeSceneImageEditModal",
+        "start": 8553,
+        "end": 8556
+      },
+      {
+        "name": "appendSceneEditChip",
+        "start": 8558,
+        "end": 8564
+      },
+      {
+        "name": "handleSceneEditRefSelect",
+        "start": 8566,
+        "end": 8575
+      },
+      {
+        "name": "handleSceneEditRefDrop",
+        "start": 8577,
+        "end": 8586
+      },
+      {
+        "name": "clearSceneEditRefFile",
+        "start": 8588,
+        "end": 8598
+      },
+      {
+        "name": "submitSceneImageEditWithQwen",
+        "start": 8600,
+        "end": 8699
+      },
+      {
+        "name": "promptText",
+        "start": 8604,
+        "end": 8604
+      },
+      {
+        "name": "confirmApplyEditedSceneImage",
+        "start": 8701,
+        "end": 8728
+      },
+      {
+        "name": "useEditedImageAsNextBase",
+        "start": 8729,
+        "end": 8781
+      },
+      {
+        "name": "hideMenu",
+        "start": 8821,
+        "end": 8821
+      },
+      {
+        "name": "posX",
+        "start": 8874,
+        "end": 8874
+      },
+      {
         "name": "posY",
-        "start": 8438,
-        "end": 8438
+        "start": 8875,
+        "end": 8875
       },
       {
         "name": "importedAudioFile",
-        "start": 8533,
-        "end": 8533
+        "start": 8970,
+        "end": 8970
       },
       {
         "name": "importedAudioUrl",
-        "start": 8534,
-        "end": 8534
+        "start": 8971,
+        "end": 8971
       },
       {
         "name": "saveDefaultNegativePromptForAllScenes",
-        "start": 8577,
-        "end": 8603
+        "start": 9014,
+        "end": 9040
       },
       {
         "name": "negVal",
-        "start": 8578,
-        "end": 8578
+        "start": 9015,
+        "end": 9015
       },
       {
         "name": "stopSceneGenTimer",
-        "start": 8616,
-        "end": 8625
+        "start": 9053,
+        "end": 9062
       },
       {
         "name": "showDoneDurationBadgeOnPreview",
-        "start": 8627,
-        "end": 8667
+        "start": 9064,
+        "end": 9104
       },
       {
         "name": "dismissHandler",
-        "start": 8661,
-        "end": 8665
+        "start": 9098,
+        "end": 9102
       },
       {
         "name": "wasSelected",
-        "start": 8813,
-        "end": 8813
+        "start": 9250,
+        "end": 9250
       },
       {
         "name": "attachDeleteButtonsToVideoRow",
-        "start": 8870,
-        "end": 8922
+        "start": 9307,
+        "end": 9359
       },
       {
         "name": "startObserve",
-        "start": 8928,
-        "end": 8932
+        "start": 9365,
+        "end": 9369
       }
     ]
   },
